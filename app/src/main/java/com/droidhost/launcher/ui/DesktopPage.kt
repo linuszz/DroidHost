@@ -47,6 +47,7 @@ import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -81,11 +82,13 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -373,11 +376,15 @@ internal fun DesktopPage(s: FrontEndState, a: FrontEndActions, modifier: Modifie
                     }
                 }
                 Column(
-                    Modifier.weight(1f).verticalScroll(listScroll).padding(horizontal = padH)
+                    // The glass backdrop mirrors this viewport, not the whole list: a copy sized to the
+                    // content measures its own scroll range against the full content height and writes
+                    // back a maxValue of ~0, which pins the list in place.
+                    Modifier.weight(1f)
                         .onGloballyPositioned {
                             glassNav?.listOrigin = it.positionInRoot()
                             glassNav?.listSize = Size(it.size.width.toFloat(), it.size.height.toFloat())
-                        },
+                        }
+                        .verticalScroll(listScroll).padding(horizontal = padH),
                 ) { listContent() }
             }
         }
@@ -415,6 +422,13 @@ internal fun DesktopPage(s: FrontEndState, a: FrontEndActions, modifier: Modifie
     )
 }
 
+/**
+ * The live-session pill's label (design §3.10, prototype `.run-pill`): 11.5px on a line box of its
+ * own. The theme's line height is 24sp, so a label that inherits it is taller than the top bar
+ * allows; the bar then clips the line box and the glyphs are laid out below the pill's middle.
+ */
+internal val VmRunPillLabelStyle = TextStyle(fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold)
+
 /** The live-session pill in the page header; one tap returns to the desktop. */
 @Composable
 private fun VmRunPill(label: String, status: VmStatus, onClick: () -> Unit) {
@@ -427,7 +441,7 @@ private fun VmRunPill(label: String, status: VmStatus, onClick: () -> Unit) {
     val ink = if (glass) ThemeColors.inkOn(tint, pal.glassWorst) else tint
     Row(
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier.paneItem("vm:runpill").clip(shape)
+        modifier = Modifier.paneItem("vm:runpill").testTag("vm:runpill").clip(shape)
             .background(tint.copy(alpha = 0.10f))
             .then(if (glass) Modifier.drawBehind { drawRect(pal.glassSpec, size = Size(size.width, 1.dp.toPx())) } else Modifier)
             .glideBorder(hot, shape, pal.signal, if (glass) pal.glassLine else tint.copy(alpha = 0.4f))
@@ -436,7 +450,7 @@ private fun VmRunPill(label: String, status: VmStatus, onClick: () -> Unit) {
             .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(tint))
-        Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1)
+        Text(label, style = LocalTextStyle.current.merge(VmRunPillLabelStyle), color = ink, maxLines = 1)
     }
 }
 
