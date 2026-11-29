@@ -3,6 +3,7 @@ package com.droidhost.launcher.session
 import android.view.Display
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,5 +56,26 @@ class PerfModeTest {
         assertTrue(PerfMode.needsChange(modes, oneTwenty.modeId, sixty))
         assertTrue(PerfMode.needsChange(modes, 0, oneTwenty))
         assertTrue(PerfMode.needsChange(modes, 99, oneTwenty))
+    }
+
+    @Test fun aFixedChoiceLocksTheModeEvenWhenItIsLowerThanTheCurrentRate() {
+        val sixty = mode(2, 60f)
+        val oneTwenty = mode(1, 120f)
+        val modes = listOf(sixty, oneTwenty)
+        fun intent(manualHz: Int) = RefreshRatePolicy.decide(
+            RefreshRatePolicy.Request(
+                modes = modes.map { RefreshRatePolicy.Mode(it.modeId, it.refreshRate) },
+                systemPeakHz = 120f,
+                manualHz = manualHz,
+                mirrorCapHz = 0,
+                contentHz = 0f,
+                touching = false,
+                idleHz = RefreshRatePolicy.IDLE_HZ,
+            )
+        )
+        // A choice that only ever raised the rate would be silently ignored on a panel
+        // that already runs at 120, so the lock has to pull it down as well.
+        assertEquals(sixty.modeId, PerfMode.windowLock(modes, intent(60))?.modeId)
+        assertNull(PerfMode.windowLock(modes, intent(0)))
     }
 }

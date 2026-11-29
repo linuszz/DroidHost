@@ -2013,15 +2013,18 @@ class FrontEndActivity : ComponentActivity(), com.droidhost.launcher.ui.AgentPet
         }
         // Auto mode leaves the window unlocked: a locked mode has no fallback, and the
         // producer vote is what lets the panel idle low and come back up on a touch.
-        if (intent.lockModeId != 0 && best != null && best.refreshRate > cur.refreshRate + 0.5f) {
+        // A fixed choice locks in both directions — picking 60 has to pull the panel down
+        // too, otherwise the choice is silently ignored.
+        val locked = com.droidhost.launcher.session.PerfMode.windowLock(sameRes, intent)
+        if (locked != null && window.attributes.preferredDisplayModeId != locked.modeId) {
             window.attributes = window.attributes.apply {
-                preferredDisplayModeId = best.modeId
-                @Suppress("DEPRECATION") preferredRefreshRate = best.refreshRate
+                preferredDisplayModeId = locked.modeId
+                @Suppress("DEPRECATION") preferredRefreshRate = locked.refreshRate
                 if (Build.VERSION.SDK_INT >= 30) preferMinimalPostProcessing = true
             }
             return
         }
-        if (window.attributes.preferredDisplayModeId != 0) {
+        if (locked == null && window.attributes.preferredDisplayModeId != 0) {
             window.attributes = window.attributes.apply { preferredDisplayModeId = 0 }
         }
         if (Build.VERSION.SDK_INT >= 30 && !window.attributes.preferMinimalPostProcessing) {

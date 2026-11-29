@@ -41,7 +41,7 @@ object PerfMode {
                         fpsLimit = fpsLimit,
                     )
                 )
-                val locked = sameSize.firstOrNull { it.modeId == intent.lockModeId }
+                val locked = windowLock(sameSize, intent)
                 if (locked != null) {
                     if (needsChange(display.supportedModes, a.window.attributes.preferredDisplayModeId, locked)) {
                         a.window.attributes = a.window.attributes.apply { preferredDisplayModeId = locked.modeId }
@@ -97,6 +97,16 @@ object PerfMode {
         val pickedId = picked?.id ?: sameSize.minByOrNull { it.refreshRate }?.modeId
         return pickedId?.let { id -> sameSize.firstOrNull { it.modeId == id } }
     }
+
+    /**
+     * The mode a window should be locked to, or null when it should not lock one.
+     *
+     * A fixed choice locks in both directions: picking 60 has to pull the panel down as
+     * well, otherwise the choice is silently ignored. Auto mode never locks — a locked
+     * mode has no fallback, so the panel could never idle low again.
+     */
+    internal fun windowLock(modes: List<Display.Mode>, intent: RefreshRatePolicy.Intent): Display.Mode? =
+        if (intent.lockModeId == 0) null else modes.firstOrNull { it.modeId == intent.lockModeId }
 
     internal fun needsChange(modes: Array<Display.Mode>, preferredId: Int, best: Display.Mode): Boolean {
         val preferred = modes.firstOrNull { preferredId != 0 && it.modeId == preferredId } ?: return true
