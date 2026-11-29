@@ -89,11 +89,25 @@ object CompositorHost {
     private fun applySurfaceVote() {
         if (android.os.Build.VERSION.SDK_INT < 31) return
         val surface = attached ?: return
-        val hz = surfaceVoteHz
+        val hz = if (panelVoteHz > 1f) panelVoteHz else surfaceVoteHz
         if (hz <= 1f) return
         runCatching {
             surface.setFrameRate(hz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, Surface.CHANGE_FRAME_RATE_ALWAYS)
         }
+    }
+
+    /**
+     * The rate the panel is asked for.
+     *
+     * The guest keeps rendering at the rate it can sustain; this is the rate the *panel* runs
+     * at, so auto mode can lower it while nobody is working and raise it on interaction
+     * without sending the guest a mode change.
+     */
+    @Synchronized
+    fun setPanelVote(hz: Float) {
+        if (panelVoteHz == hz) return
+        panelVoteHz = hz
+        applySurfaceVote()
     }
 
     @Synchronized
@@ -124,6 +138,8 @@ object CompositorHost {
 
     @Volatile
     private var surfaceVoteHz: Float = 0f
+    @Volatile
+    private var panelVoteHz: Float = 0f
 
     @Synchronized
     fun attachXr() {

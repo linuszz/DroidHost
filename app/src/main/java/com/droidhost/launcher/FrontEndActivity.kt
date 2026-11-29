@@ -1613,6 +1613,10 @@ class FrontEndActivity : ComponentActivity(), com.droidhost.launcher.ui.AgentPet
                             launcherOrientation = value
                             requestedOrientation = value
                         },
+                        onRefreshRate = { hz ->
+                            SessionPrefs.setRefreshRateChoice(this, hz)
+                            applyPeakRefresh()
+                        },
                         onHomePage = { value ->
                             com.droidhost.launcher.core.AppUiPrefs.setHomePage(this, value)
                             homePage = value
@@ -1977,38 +1981,53 @@ class FrontEndActivity : ComponentActivity(), com.droidhost.launcher.ui.AgentPet
         if (Build.VERSION.SDK_INT < 23) return
         val d = (if (Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay) ?: return
         val cur = d.mode
-        val cap = com.droidhost.launcher.session.PerfMode.peakRefreshCap(this)
         val sameRes = d.supportedModes.filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
-        val best = sameRes.filter { it.refreshRate <= cap + 0.5f }.maxByOrNull { it.refreshRate }
+        val intent = com.droidhost.launcher.session.RefreshRatePolicy.decide(
+            com.droidhost.launcher.session.RefreshRatePolicy.Request(
+                modes = sameRes.map { com.droidhost.launcher.session.RefreshRatePolicy.Mode(it.modeId, it.refreshRate) },
+                systemPeakHz = com.droidhost.launcher.session.PerfMode.peakRefreshCap(this),
+                manualHz = com.droidhost.launcher.session.SessionPrefs.refreshRateChoice(this),
+                mirrorCapHz = 0,
+                contentHz = 0f,
+                touching = false,
+                idleHz = com.droidhost.launcher.session.RefreshRatePolicy.IDLE_HZ,
+            )
+        )
+        val best = sameRes.filter { it.refreshRate <= intent.maxHz + 0.5f }.maxByOrNull { it.refreshRate }
             ?: sameRes.maxByOrNull { it.refreshRate }
-        android.util.Log.i("PeakRefresh", "cur=${cur.refreshRate} cap=$cap modes=${sameRes.map { it.refreshRate }} target=${best?.refreshRate} id=${best?.modeId}")
-        if (com.droidhost.launcher.ui.PeakSurfaceVote.needed()) {
-            // nubia's AppRequestObserver ignores the window-level votes below; cast the
-            // SurfaceFlinger producer vote instead, the same channel the video session uses.
+        android.util.Log.i("PeakRefresh", "cur=${cur.refreshRate} modes=${sameRes.map { it.refreshRate }} target=${best?.refreshRate} id=${best?.modeId} ${intent.reason}")
+        // The producer vote carries the rate in auto mode (a window mode lock has no
+        // fallback) and on the OEMs that ignore window votes.
+        if (intent.dynamic || com.droidhost.launcher.ui.PeakSurfaceVote.needed()) {
             if (peakVote == null) peakVote = com.droidhost.launcher.ui.PeakSurfaceVote(this)
-            peakVote?.setHz(best?.refreshRate ?: 0f)
+            peakVote?.setRates(intent.maxHz, intent.minHz, intent.dynamic)
             // Measured on nubia: the uid-level 60 Hz cap lifts as soon as the overlay keeps
             // posting frames, so declaring a gameplay state is not needed here. The switch
             // stays for OEM policies that gate on it.
-            if (Build.VERSION.SDK_INT >= 33 && gameStateEnabled()) {
+            if (com.droidhost.launcher.ui.PeakSurfaceVote.needed() && Build.VERSION.SDK_INT >= 33 && gameStateEnabled()) {
                 try {
                     getSystemService(android.app.GameManager::class.java)?.setGameState(
                         android.app.GameState(false, android.app.GameState.MODE_GAMEPLAY_INTERRUPTIBLE))
                 } catch (t: Throwable) { android.util.Log.w("PeakRefresh", "game state", t) }
             }
         }
-        if (best == null || best.refreshRate <= cur.refreshRate + 0.5f) {
-            if (best != null && Build.VERSION.SDK_INT >= 30 && !window.attributes.preferMinimalPostProcessing) {
-                // The session window gets 144 Hz on nubia with preferMinimalPostProcessing while
-                // pure window votes are ignored; mirror that attribute on the home window too.
-                window.attributes = window.attributes.apply { preferMinimalPostProcessing = true }
+        // Auto mode leaves the window unlocked: a locked mode has no fallback, and the
+        // producer vote is what lets the panel idle low and come back up on a touch.
+        if (intent.lockModeId != 0 && best != null && best.refreshRate > cur.refreshRate + 0.5f) {
+            window.attributes = window.attributes.apply {
+                preferredDisplayModeId = best.modeId
+                @Suppress("DEPRECATION") preferredRefreshRate = best.refreshRate
+                if (Build.VERSION.SDK_INT >= 30) preferMinimalPostProcessing = true
             }
             return
         }
-        window.attributes = window.attributes.apply {
-            preferredDisplayModeId = best.modeId
-            @Suppress("DEPRECATION") preferredRefreshRate = best.refreshRate
-            if (Build.VERSION.SDK_INT >= 30) preferMinimalPostProcessing = true
+        if (window.attributes.preferredDisplayModeId != 0) {
+            window.attributes = window.attributes.apply { preferredDisplayModeId = 0 }
+        }
+        if (Build.VERSION.SDK_INT >= 30 && !window.attributes.preferMinimalPostProcessing) {
+            // The session window gets 144 Hz on nubia with preferMinimalPostProcessing while
+            // pure window votes are ignored; mirror that attribute on the home window too.
+            window.attributes = window.attributes.apply { preferMinimalPostProcessing = true }
         }
     }
 
@@ -2064,7 +2083,7 @@ class FrontEndActivity : ComponentActivity(), com.droidhost.launcher.ui.AgentPet
     }
 
     override fun onPause() {
-        peakVote?.setHz(0f)
+        peakVote?.stop()
         compatLaunchVisible = false
         if (android.os.Build.VERSION.SDK_INT >= 29) com.droidhost.launcher.ui.DualScreenPanel.ownerPaused(taskId, true)
         super.onPause()

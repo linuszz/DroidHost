@@ -110,6 +110,7 @@ import com.droidhost.launcher.session.LoadingState
 import com.droidhost.launcher.hud.DroidHostHudConfig
 import com.droidhost.launcher.hud.DroidHostHudHost
 import com.droidhost.launcher.session.PerfMode
+import com.droidhost.launcher.session.RefreshRatePolicy
 import com.droidhost.launcher.session.SteamRepair
 import com.droidhost.launcher.session.GameEnvironmentStore
 import com.droidhost.launcher.session.GameProfileFollowState
@@ -276,6 +277,15 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidho
     private var navBarHeightPx = 0
     private var secureKeyboard by mutableStateOf(true)
     private var refreshChoice by mutableStateOf(0)
+
+    /**
+     * Auto mode rides on the interaction state: the panel runs at the peak while the user
+     * works and falls back to the idle rate once the interaction stops.
+     */
+    private var lastRefreshTouchAt = 0L
+    private val refreshHandler = Handler(Looper.getMainLooper())
+    private val refreshBusyRunnable = Runnable { applyOutputPacing() }
+    private val refreshIdleRunnable = Runnable { applyOutputPacing() }
     private var guestUiScale by mutableStateOf(100)
     private var desktopKeyboardButton: com.droidhost.launcher.input.DesktopKeyboardButton? = null
     private var lastUserPressMs = 0L
@@ -2814,9 +2824,12 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidho
             ?.map { it.refreshRate.toInt() }?.distinct()?.sortedDescending()
             ?: emptyList()
         if (rates.isEmpty()) return
-        // Auto (0) plus every supported rate including the peak, so the panel's top rate stays an
-        // explicit choice rather than hidden behind auto; each tap steps down one rate, then wraps.
-        val sequence = listOf(0) + rates
+        // Auto (0), follow the system peak and every supported rate below it, so the panel's top
+        // rate stays an explicit choice rather than hidden behind auto; each tap steps down one
+        // rate, then wraps.
+        val peak = PerfMode.peakRefreshCap(this)
+        val offered = rates.filter { peak <= 0f || it <= peak + 0.5f }.ifEmpty { rates }
+        val sequence = listOf(0, RefreshRatePolicy.FOLLOW_PEAK) + offered
         val idx = sequence.indexOf(refreshChoice).coerceAtLeast(0)
         val next = sequence[(idx + 1) % sequence.size]
         SessionPrefs.setRefreshRateChoice(this, next)
@@ -2925,23 +2938,39 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidho
         bottomGame?.takeIf { if (holder != null) holder === it.holder else bottomOutputActive }
             ?.hz?.takeIf { it > 1f }?.let { return minOf(it, PerfMode.peakRefreshCap(this)) }
         glassesScreen?.hz?.takeIf { it > 1f }?.let { return it }
+        // The guest keeps rendering at the rate it can sustain; the panel vote below is what
+        // follows the interaction, so the guest never sees a mode change.
+        val intent = refreshIntent(true)
+        return if (intent.maxHz > 1f) intent.maxHz else 60f
+    }
+
+    /** The rate the panel is asked for right now: idle low, peak while the user works. */
+    private fun panelVoteHz(): Float {
+        val intent = refreshIntent(refreshInteracting())
+        return if (intent.dynamic) intent.targetHz else intent.maxHz
+    }
+
+    private fun refreshIntent(touching: Boolean): RefreshRatePolicy.Intent {
         val display = if (Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay
-        val wanted = window.attributes.preferredDisplayModeId
-        val requested = display?.supportedModes?.firstOrNull { wanted != 0 && it.modeId == wanted }?.refreshRate
-        // Aim at the requested mode, else the panel's highest supported rate — never its instantaneous
-        // rate: voting that back to SurfaceControl feedback-locks the panel at its start rate (60 Hz).
-        val peakSupported = display?.let { d ->
-            val cur = d.mode
-            d.supportedModes
-                .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
-                .maxOfOrNull { it.refreshRate }
-        }
-        val running = display?.refreshRate?.takeIf { it > 1f }
-        val hz = requested ?: peakSupported ?: running ?: 60f
-        val mirrorCap = mirrorRefreshLimit().takeIf { it > 0 }?.toFloat() ?: Float.POSITIVE_INFINITY
-        val manualCap = SessionPrefs.refreshRateChoice(this).takeIf { it > 0 }?.toFloat() ?: Float.POSITIVE_INFINITY
-        val capped = minOf(hz, PerfMode.peakRefreshCap(this), mirrorCap, manualCap)
-        return if (capped > 1f) capped else 60f
+        val cur = display?.mode
+        // Aim at the panel's highest supported rate, never at its instantaneous rate: voting
+        // that back to SurfaceControl feedback-locks the panel at its start rate (60 Hz).
+        val modes = display?.supportedModes
+            ?.filter { cur != null && it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+            ?.map { RefreshRatePolicy.Mode(it.modeId, it.refreshRate) }
+            .orEmpty()
+        return RefreshRatePolicy.decide(
+            RefreshRatePolicy.Request(
+                modes = modes,
+                systemPeakHz = PerfMode.peakRefreshCap(this),
+                manualHz = SessionPrefs.refreshRateChoice(this),
+                mirrorCapHz = mirrorRefreshLimit(),
+                contentHz = 0f,
+                touching = touching,
+                idleHz = RefreshRatePolicy.IDLE_HZ,
+                fpsLimit = outputFpsLimit(false),
+            )
+        )
     }
 
     private fun mirrorRefreshLimit(): Int =
@@ -2952,12 +2981,40 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidho
     private fun outputFpsLimit(pip: Boolean): Int =
         SessionPrefs.compositorFpsLimit(mirrorRefreshLimit(), if (noSteamSession()) SessionState.fpsLimit else 0, pip)
 
+    /**
+     * True while the user is (or just was) interacting with the session.
+     */
+    private fun refreshInteracting(): Boolean =
+        lastRefreshTouchAt > 0L && SystemClock.uptimeMillis() - lastRefreshTouchAt < REFRESH_IDLE_MS
+
+    /**
+     * Records an interaction and re-applies the pacing around it: the panel comes up to the
+     * peak when the user starts working and falls back once the interaction stops.
+     */
+    private fun noteRefreshTouch(start: Boolean) {
+        lastRefreshTouchAt = SystemClock.uptimeMillis()
+        refreshHandler.removeCallbacks(refreshIdleRunnable)
+        refreshHandler.postDelayed(refreshIdleRunnable, REFRESH_IDLE_MS)
+        if (start) {
+            refreshHandler.removeCallbacks(refreshBusyRunnable)
+            refreshHandler.post(refreshBusyRunnable)
+        }
+    }
+
+    /** The rate the content itself asks for: a running game or a glasses session. */
+    private fun contentRefreshHz(): Float {
+        bottomGame?.takeIf { bottomOutputActive }?.hz?.takeIf { it > 1f }?.let { return it }
+        glassesScreen?.hz?.takeIf { it > 1f }?.let { return it }
+        return 0f
+    }
+
     private fun applyOutputPacing() {
-        Log.i(TAG, "perf: " + PerfMode.apply(this, outputFpsLimit(false), mirrorRefreshLimit()))
+        Log.i(TAG, "perf: " + PerfMode.apply(this, outputFpsLimit(false), mirrorRefreshLimit(), contentRefreshHz()))
         if (CompositorHost.isStarted) {
             val hz = refreshHz()
             val changed = kotlin.math.abs(SessionState.refreshHz - hz) > 0.1f
             CompositorHost.updatePacing(hz, outputFpsLimit())
+            CompositorHost.setPanelVote(panelVoteHz())
             pushCardboard(activeCardboard)
             if (changed && ::surfaceView.isInitialized) applyFrameGen()
         }
@@ -3348,6 +3405,9 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidho
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (com.droidhost.launcher.ui.AgentPet.handleBack(this, event)) return true
+        // A keyboard or gamepad produces no touch events, so it would never wake the
+        // refresh rate up to the peak rate.
+        if (event.action == KeyEvent.ACTION_DOWN) noteRefreshTouch(true)
         when (event.keyCode) {
             KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE -> {
                 val steamVolume =
@@ -3591,6 +3651,11 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidho
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (pipUi) return true
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> noteRefreshTouch(true)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> noteRefreshTouch(false)
+            MotionEvent.ACTION_MOVE -> lastRefreshTouchAt = SystemClock.uptimeMillis()
+        }
         notePress(event)
         if (event.actionMasked == MotionEvent.ACTION_DOWN && event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) {
             drawerControllerActive = false
@@ -6269,6 +6334,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidho
     }
 
     companion object {
+        /** How long the panel keeps the peak rate after the last interaction. */
+        private const val REFRESH_IDLE_MS = 3000L
         const val EXTRA_RETURN_HOME = "returnHome"
         const val EXTRA_LINK_TASK = "linkTask"
         const val EXTRA_STEAMVR = "steamVr"

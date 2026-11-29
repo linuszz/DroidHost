@@ -292,7 +292,12 @@ internal fun SetupPanel(
                                 SessionPrefs.safeAreaModeOptions.map { (value, label) -> value to stringResource(label) },
                                 safeArea, onPick = { mode -> safeArea = mode; SessionPrefs.setSafeAreaMode(ctx, mode) },
                             )
-                            // Same rate list as the session toolbar: auto (0) plus the panel's supported modes.
+                            // Same rate list as the session toolbar: auto (0), follow the system
+                            // peak, and every rate the panel offers below that peak.
+                            val peakHz = remember(ctx) {
+                                val peak = com.droidhost.launcher.session.PerfMode.peakRefreshCap(ctx)
+                                if (peak >= 1f) peak.toInt() else 0
+                            }
                             val refreshRates = remember(ctx) {
                                 val activity = ctx as? android.app.Activity
                                 val display = if (Build.VERSION.SDK_INT >= 30) activity?.display else activity?.windowManager?.defaultDisplay
@@ -303,8 +308,13 @@ internal fun SetupPanel(
                             }
                             ChoiceRow(
                                 host, "refresh-rate", stringResource(R.string.setup_refresh_rate), stringResource(R.string.setup_refresh_rate_hint),
-                                listOf(0 to stringResource(R.string.common_auto)) + refreshRates.map { it to "$it Hz" },
-                                refreshChoice, onPick = { hz -> refreshChoice = hz; SessionPrefs.setRefreshRateChoice(ctx, hz) },
+                                listOf(
+                                    0 to stringResource(R.string.common_auto),
+                                    com.droidhost.launcher.session.RefreshRatePolicy.FOLLOW_PEAK to
+                                        if (peakHz > 0) stringResource(R.string.setup_refresh_rate_peak_value, peakHz)
+                                        else stringResource(R.string.setup_refresh_rate_peak),
+                                ) + refreshRates.filter { peakHz <= 0 || it <= peakHz }.map { it to "$it Hz" },
+                                refreshChoice, onPick = { hz -> refreshChoice = hz; a.onRefreshRate(hz) },
                             )
                             ChoiceRow(
                                 host, "upscaler", stringResource(R.string.display_filter), null,

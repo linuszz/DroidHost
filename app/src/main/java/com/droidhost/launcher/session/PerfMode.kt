@@ -12,20 +12,51 @@ import android.view.Display
 object PerfMode {
     private const val TAG = "PerfMode"
 
-    fun apply(a: Activity, fpsLimit: Int = 0, refreshLimit: Int = 0): String {
+    /**
+     * Applies the rate [RefreshRatePolicy] decided on.
+     *
+     * The window-level mode lock is only used when the user picked a fixed rate or
+     * the content asked for one: locking a mode has no fallback, so auto mode has to
+     * leave it alone and let the producer vote carry the rate instead.
+     */
+    fun apply(a: Activity, fpsLimit: Int = 0, refreshLimit: Int = 0, contentHz: Float = 0f): String {
         val parts = ArrayList<String>(2)
 
         parts += try {
             val display = if (Build.VERSION.SDK_INT >= 30) a.display else @Suppress("DEPRECATION") a.windowManager.defaultDisplay
             if (display == null || Build.VERSION.SDK_INT < 23) "display mode unchanged" else {
                 val cur = display.mode
-                val manual = SessionPrefs.refreshRateChoice(a).takeIf { it > 0 }?.toFloat() ?: Float.POSITIVE_INFINITY
-                val cap = minOf(peakRefreshCap(a), manual, refreshLimit.takeIf { it > 0 }?.toFloat() ?: Float.POSITIVE_INFINITY)
-                val best = selectMode(display.supportedModes, cur, fpsLimit, cap)
-                if (best != null && needsChange(display.supportedModes, a.window.attributes.preferredDisplayModeId, best)) {
-                    a.window.attributes = a.window.attributes.apply { preferredDisplayModeId = best.modeId }
-                    "display ${cur.refreshRate.toInt()} → ${best.refreshRate.toInt()} Hz (mode ${best.modeId})"
-                } else "display ${cur.refreshRate.toInt()} Hz"
+                val sameSize = display.supportedModes.filter {
+                    it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight
+                }
+                val intent = RefreshRatePolicy.decide(
+                    RefreshRatePolicy.Request(
+                        modes = sameSize.map { RefreshRatePolicy.Mode(it.modeId, it.refreshRate) },
+                        systemPeakHz = peakRefreshCap(a),
+                        manualHz = SessionPrefs.refreshRateChoice(a),
+                        mirrorCapHz = refreshLimit,
+                        contentHz = contentHz,
+                        touching = false,
+                        idleHz = RefreshRatePolicy.IDLE_HZ,
+                        fpsLimit = fpsLimit,
+                    )
+                )
+                val locked = sameSize.firstOrNull { it.modeId == intent.lockModeId }
+                if (locked != null) {
+                    if (needsChange(display.supportedModes, a.window.attributes.preferredDisplayModeId, locked)) {
+                        a.window.attributes = a.window.attributes.apply { preferredDisplayModeId = locked.modeId }
+                        "display ${cur.refreshRate.toInt()} → ${locked.refreshRate.toInt()} Hz (mode ${locked.modeId})"
+                    } else {
+                        "display ${cur.refreshRate.toInt()} Hz · ${intent.reason}"
+                    }
+                } else {
+                    // A stale lock would keep the panel pinned, so release it when the session
+                    // no longer wants one.
+                    if (a.window.attributes.preferredDisplayModeId != 0) {
+                        a.window.attributes = a.window.attributes.apply { preferredDisplayModeId = 0 }
+                    }
+                    "display ${cur.refreshRate.toInt()} Hz · ${intent.reason}"
+                }
             }
         } catch (t: Throwable) { Log.w(TAG, "display mode", t); "display mode failed" }
 
@@ -59,10 +90,12 @@ object PerfMode {
         val sameSize = modes.filter {
             it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight
         }
-        val allowed = sameSize.filter { it.refreshRate <= cap + 0.5f }
-        return allowed.filter { cadenceFits(it.refreshRate, fpsLimit) }.maxByOrNull { it.refreshRate }
-            ?: allowed.maxByOrNull { it.refreshRate }
-            ?: sameSize.minByOrNull { it.refreshRate }
+        if (sameSize.isEmpty()) return null
+        val picked = RefreshRatePolicy.selectRate(
+            sameSize.map { RefreshRatePolicy.Mode(it.modeId, it.refreshRate) }, fpsLimit, cap
+        )
+        val pickedId = picked?.id ?: sameSize.minByOrNull { it.refreshRate }?.modeId
+        return pickedId?.let { id -> sameSize.firstOrNull { it.modeId == id } }
     }
 
     internal fun needsChange(modes: Array<Display.Mode>, preferredId: Int, best: Display.Mode): Boolean {
@@ -70,9 +103,6 @@ object PerfMode {
         return Math.abs(preferred.refreshRate - best.refreshRate) > 0.5f
     }
 
-    fun cadenceFits(hz: Float, fpsLimit: Int): Boolean {
-        if (fpsLimit <= 0) return true
-        val ratio = hz / fpsLimit
-        return ratio >= 0.98f && Math.abs(ratio - Math.round(ratio)) < 0.02f
-    }
+    fun cadenceFits(hz: Float, fpsLimit: Int): Boolean =
+        RefreshRatePolicy.cadenceFits(hz, fpsLimit)
 }

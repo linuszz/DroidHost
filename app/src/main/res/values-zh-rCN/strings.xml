@@ -2904,7 +2904,9 @@
     <string name="setup_group_cache">缓存与后台</string>
     <string name="setup_frame_gen_global_hint">所有游戏的默认值，每个游戏可单独覆盖；下次会话生效。</string>
     <string name="setup_refresh_rate">刷新率</string>
-    <string name="setup_refresh_rate_hint">会话画面的刷新率上限。自动跟随面板峰值。</string>
+    <string name="setup_refresh_rate_hint">自动档空闲降频、交互时提到面板峰值；固定档为上限。</string>
+<string name="setup_refresh_rate_peak">峰值</string>
+<string name="setup_refresh_rate_peak_value">峰值（%1$d Hz）</string>
     <string name="setup_group_container">容器与文件</string>
     <string name="setup_all_files">所有文件访问</string>
     <string name="setup_all_files_hint">在 Android 设置中为 DroidHost 开启“所有文件访问”，以读取共享存储。</string>

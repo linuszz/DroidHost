@@ -52,7 +52,9 @@ class GlassesMirrorPacingTest {
         apply(connected, settings.copy(refreshHz = 90))
         expect(2, 90f, 90)
         apply(GlassesState(), settings)
-        expect(3, 120f, SessionPrefs.FPS_UNPACED)
+        // Auto mode does not lock a window mode any more: the rate comes from the producer
+        // vote, so the phone returns to its own peak instead of a pinned mode.
+        expect(0, 120f, SessionPrefs.FPS_UNPACED)
     }
 
     @Test fun retiredSavedLimitsDoNotCapThePhoneOrMirroredOutput() {
@@ -63,7 +65,7 @@ class GlassesMirrorPacingTest {
         apply(connected.copy(hz = 120f), settings)
         expect(1, 60f, 60)
         apply(GlassesState(), settings)
-        expect(3, 120f, SessionPrefs.FPS_UNPACED)
+        expect(0, 120f, SessionPrefs.FPS_UNPACED)
     }
 
     // Voting the panel's current rate back at it latched a 144 Hz panel at 60: the vote kept
@@ -72,16 +74,16 @@ class GlassesMirrorPacingTest {
     @Test fun pacingRequestsThePeakEvenWhenThePanelIsCurrentlyLower() {
         Shadow.extract<ModeDisplay>(activity.display).current = mode(2, 90f)
         apply(GlassesState(), settings)
-        expect(3, 120f, SessionPrefs.FPS_UNPACED)
+        expect(0, 120f, SessionPrefs.FPS_UNPACED)
     }
 
     @Test fun aHigherRefreshSettingChoosesTheFasterModeAgain() {
         Settings.System.putFloat(activity.contentResolver, "peak_refresh_rate", 60f)
         apply(GlassesState(), settings)
-        assertEquals(1, activity.window.attributes.preferredDisplayModeId)
+        assertEquals(60f, ReflectionHelpers.callInstanceMethod<Float>(activity, "refreshHz"), 0.01f)
         Settings.System.putFloat(activity.contentResolver, "peak_refresh_rate", 120f)
         ReflectionHelpers.getField<ContentObserver>(activity, "refreshSettingObserver").onChange(false)
-        assertEquals(3, activity.window.attributes.preferredDisplayModeId)
+        assertEquals(120f, ReflectionHelpers.callInstanceMethod<Float>(activity, "refreshHz"), 0.01f)
     }
 
     private fun apply(state: GlassesState, config: GlassesSettings) {
