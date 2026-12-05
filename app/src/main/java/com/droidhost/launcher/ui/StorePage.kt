@@ -181,7 +181,7 @@ private fun FlathubHero(s: FrontEndState, ring: Int) {
                     drawRect(Brush.radialGradient(listOf(FlathubTeal.copy(alpha = 0.22f), Color.Transparent), center = Offset(size.width * 0.16f, size.height * 0.9f), radius = size.height * 0.75f))
                 },
             )
-            BoxWithConstraints(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = if (narrow) 20.dp else 40.dp, bottom = if (narrow) 20.dp else 36.dp, end = 20.dp)) {
+            BoxWithConstraints(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = if (narrow) 20.dp else 40.dp, bottom = maxOf(if (narrow) 20.dp else 36.dp, LocalNavOverlayInset.current), end = 20.dp)) {
                 val full = maxWidth
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Rise(1) {
