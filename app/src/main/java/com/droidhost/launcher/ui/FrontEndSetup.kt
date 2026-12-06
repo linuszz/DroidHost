@@ -143,6 +143,44 @@ internal fun CheckRow(state: CheckState, title: String, detail: String?, divider
     if (divider) Box(Modifier.fillMaxWidth().height(1.dp).background(pal.line))
 }
 
+/**
+ * Per-mode display keys (displayResolution.$mode, hdr.$mode, suspendPolicy.$mode) are one value
+ * for every machine, so the settings page owns them; the in-session sheet stays a same-source
+ * shortcut (design D-3 / Q1).
+ */
+@Composable
+private fun ModeDefaultsGroup(host: MenuHost, ctx: android.content.Context, mode: String) {
+    val steam = mode == com.droidhost.launcher.session.SessionService.MODE_STEAM
+    val panel = remember(ctx) { com.droidhost.launcher.session.SessionDisplay.panelSize(ctx) }
+    var resolution by remember(mode) { mutableStateOf(SessionPrefs.resolutionChoice(ctx, mode, panel)) }
+    var hdr by remember(mode) { mutableStateOf(SessionPrefs.hdr(ctx, mode)) }
+    var policy by remember(mode) { mutableStateOf(SessionPrefs.suspendPolicy(ctx, mode)) }
+    val hdrReason = remember(ctx) { com.droidhost.launcher.wayland.HdrSupport.probe(ctx).reason }
+    SettingsGroup(
+        stringResource(if (steam) R.string.mode_steam_title else R.string.mode_desktop_title),
+        detail = stringResource(R.string.setup_mode_global_default),
+    ) {
+        ResolutionRow(host, resolution, panel, { value -> SessionPrefs.setResolutionChoice(ctx, mode, value); resolution = value })
+        ToggleRow(
+            host, "hdr-$mode", stringResource(R.string.mode_hdr10),
+            hdrReason?.let { stringResource(R.string.mode_hdr_unavailable, it) } ?: stringResource(R.string.mode_hdr_restart),
+            checked = hdr && hdrReason == null, enabled = hdrReason == null,
+            onChange = { on -> SessionPrefs.setHdr(ctx, mode, on); hdr = on },
+        )
+        ChoiceRow(
+            host, "suspend-$mode", stringResource(R.string.mode_suspend), stringResource(R.string.mode_suspend_hint),
+            listOf(
+                SessionPrefs.SUSPEND_AUTO to stringResource(R.string.common_auto),
+                SessionPrefs.SUSPEND_MANUAL to stringResource(R.string.mode_suspend_manual),
+                SessionPrefs.SUSPEND_NEVER to stringResource(R.string.common_never),
+            ) + if (steam) listOf(SessionPrefs.SUSPEND_NATIVE to stringResource(R.string.mode_suspend_native)) else emptyList(),
+            policy,
+            note = stringResource(if (steam) R.string.mode_suspend_steam_note else R.string.mode_suspend_note),
+            onPick = { value -> SessionPrefs.setSuspendPolicy(ctx, mode, value); policy = value },
+        )
+    }
+}
+
 @Composable
 internal fun SetupPanel(
     s: FrontEndState,
@@ -367,6 +405,8 @@ internal fun SetupPanel(
                                 },
                             )
                         }
+                        ModeDefaultsGroup(host, ctx, com.droidhost.launcher.session.SessionService.MODE_DESKTOP)
+                        ModeDefaultsGroup(host, ctx, com.droidhost.launcher.session.SessionService.MODE_STEAM)
                     }
                     TAB_INPUT -> {
                         // 触摸与鼠标等全局输入项已并入内嵌输入页（同一滚动列表，见 InputSettingsPage）。

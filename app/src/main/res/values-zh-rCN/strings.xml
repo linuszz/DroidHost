@@ -3807,6 +3807,7 @@
     <string name="session_end_gpu_unsupported">当前配置缺少兼容这颗 GPU 的 Linux Vulkan 驱动，会话无法启动。Adreno Turnip 驱动不能为联发科／Mali GPU 增加支持。</string>
     <string name="setup_group_memory">内存</string>
     <string name="setup_group_sync">同步</string>
+    <string name="setup_mode_global_default">全局默认 · 所有虚拟机生效</string>
     <string name="gpu_route_venus_hint">通过手机自带的 Mali 驱动绘制，需要 Vulkan 1.2 或更新版本。</string>
     <string name="gpu_route_bridge_title">Mali 桥接</string>
     <string name="gpu_route_bridge_hint">通过实验性的 Mali 桥接，使用手机自带的驱动绘制。</string>
