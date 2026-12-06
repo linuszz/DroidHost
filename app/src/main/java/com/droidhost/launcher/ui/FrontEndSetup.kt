@@ -460,6 +460,24 @@ internal fun SetupPanel(
                             defaultTab = key
                             SessionPrefs.setDefaultNavTab(ctx, key)
                         }
+                        // Launcher-identity prefs live here, not in System > Overview (design D-4).
+                        if (s.homeScreenEnabled) {
+                            var hideHomeFromRecents by remember { mutableStateOf(com.droidhost.launcher.core.AppUiPrefs.hideHomeFromRecents(ctx)) }
+                            SettingsGroup(stringResource(R.string.setup_group_home)) {
+                                ToggleRow(
+                                    host, "hide-home-from-recents", stringResource(R.string.setup_hide_home_from_recents),
+                                    stringResource(R.string.setup_hide_home_from_recents_hint), hideHomeFromRecents,
+                                ) { hidden ->
+                                    hideHomeFromRecents = hidden
+                                    com.droidhost.launcher.core.AppUiPrefs.setHideHomeFromRecents(ctx, hidden)
+                                }
+                                ChoiceRow(
+                                    host, "home-page", stringResource(R.string.setup_home_page), stringResource(R.string.setup_home_page_hint),
+                                    com.droidhost.launcher.core.AppUiPrefs.homePageOptions.map { (value, label) -> value to stringResource(label) },
+                                    s.homePage, onPick = a.onHomePage,
+                                )
+                            }
+                        }
                         SettingsGroup(stringResource(R.string.setup_group_cache)) {
                             ToggleRow(
                                 host, "clear-cached-apps", stringResource(R.string.setup_clear_cached),

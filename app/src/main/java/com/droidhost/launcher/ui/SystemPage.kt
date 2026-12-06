@@ -105,7 +105,6 @@ internal fun SystemPage(s: FrontEndState, a: FrontEndActions, modifier: Modifier
                         val ctx = LocalContext.current
                         val host = rememberMenuHost()
                         val first = remember { FocusRequester() }
-                        var hideHomeFromRecents by remember { mutableStateOf(com.droidhost.launcher.core.AppUiPrefs.hideHomeFromRecents(ctx)) }
                         DeviceDetails(first)
                         SettingsGroup(stringResource(R.string.setup_group_device)) {
                             ToggleRow(
@@ -115,18 +114,6 @@ internal fun SystemPage(s: FrontEndState, a: FrontEndActions, modifier: Modifier
                             ) { a.onHomeScreen(it) }
                             if (s.homeScreenEnabled) {
                                 ActionRow(stringResource(R.string.setup_default_home), s.defaultHomeLabel ?: stringResource(R.string.setup_choose_home), stringResource(R.string.setup_choose), a.onHomeApp)
-                                ToggleRow(
-                                    host, "hide-home-from-recents", stringResource(R.string.setup_hide_home_from_recents),
-                                    stringResource(R.string.setup_hide_home_from_recents_hint), hideHomeFromRecents,
-                                ) { hidden ->
-                                    hideHomeFromRecents = hidden
-                                    com.droidhost.launcher.core.AppUiPrefs.setHideHomeFromRecents(ctx, hidden)
-                                }
-                                ChoiceRow(
-                                    host, "home-page", stringResource(R.string.setup_home_page), stringResource(R.string.setup_home_page_hint),
-                                    com.droidhost.launcher.core.AppUiPrefs.homePageOptions.map { (value, label) -> value to stringResource(label) },
-                                    s.homePage, onPick = a.onHomePage,
-                                )
                             }
                         }
                         SettingsGroup(stringResource(R.string.setup_group_health)) {
@@ -174,8 +161,12 @@ internal fun SystemPage(s: FrontEndState, a: FrontEndActions, modifier: Modifier
                                     color = if (com.droidhost.launcher.core.PhantomProcessLimit.blocksSteam(s.phantomProcessStatus)) AttentionAmber else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
+                    }
+                    SYSTEM_COMPONENTS_TAB -> {
+                        val host = rememberMenuHost()
+                        val panel = s.componentsPanel
                         s.tpUbwcMode?.let { ubwc ->
-                            SettingsGroup(stringResource(R.string.setup_group_device)) {
+                            SettingsGroup(stringResource(R.string.comp_gpu_drivers)) {
                                 ChoiceRow(
                                     host, "tp-ubwc", stringResource(R.string.gpu_ubwc_title), stringResource(R.string.gpu_ubwc_hint),
                                     listOf(
@@ -190,9 +181,6 @@ internal fun SystemPage(s: FrontEndState, a: FrontEndActions, modifier: Modifier
                                 }
                             }
                         }
-                    }
-                    SYSTEM_COMPONENTS_TAB -> {
-                        val panel = s.componentsPanel
                         if (panel != null) {
                             // Design §4.4: the component manager lives inside the system tab.
                             Box(Modifier.weight(1f).fillMaxWidth()) { panel() }
