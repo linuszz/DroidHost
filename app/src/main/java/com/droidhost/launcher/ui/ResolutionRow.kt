@@ -15,6 +15,7 @@ fun ResolutionRow(
     host: MenuHost, choice: String, panel: Pair<Int, Int>, onPick: (String) -> Unit,
     chipModifier: Modifier = Modifier,
     portrait: Boolean = false,
+    key: String = "resolution",
 ) {
     val custom = "custom"
     val size = SessionDisplay.resolveChoice(panel, choice, portrait)
@@ -37,7 +38,7 @@ fun ResolutionRow(
         if (customFollow) SessionDisplay.formatScale(SessionDisplay.followScale(choice) ?: 1f) else "…"
     ) + if (customFollow) " (${size.first}×${size.second})" else "") + (custom to if (selected in choices) stringResource(R.string.mode_res_custom)
         else stringResource(R.string.mode_res_custom_value, size.first, size.second))
-    ChoiceRow(host, "resolution", stringResource(R.string.display_resolution),
+    ChoiceRow(host, key, stringResource(R.string.display_resolution),
         stringResource(R.string.common_applies_next_session),
         options, if (selected in choices) selected else if (customFollow) SessionDisplay.FOLLOW_CUSTOM else custom, chipModifier = chipModifier,
         onPick = { value ->

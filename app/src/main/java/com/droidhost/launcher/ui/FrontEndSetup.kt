@@ -160,7 +160,7 @@ private fun ModeDefaultsGroup(host: MenuHost, ctx: android.content.Context, mode
         stringResource(if (steam) R.string.mode_steam_title else R.string.mode_desktop_title),
         detail = stringResource(R.string.setup_mode_global_default),
     ) {
-        ResolutionRow(host, resolution, panel, { value -> SessionPrefs.setResolutionChoice(ctx, mode, value); resolution = value })
+        ResolutionRow(host, resolution, panel, { value -> SessionPrefs.setResolutionChoice(ctx, mode, value); resolution = value }, key = "resolution-$mode")
         ToggleRow(
             host, "hdr-$mode", stringResource(R.string.mode_hdr10),
             hdrReason?.let { stringResource(R.string.mode_hdr_unavailable, it) } ?: stringResource(R.string.mode_hdr_restart),
