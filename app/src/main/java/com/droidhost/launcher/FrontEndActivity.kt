@@ -1223,6 +1223,7 @@ class FrontEndActivity : ComponentActivity(), com.droidhost.launcher.ui.AgentPet
                         graphicsLogs = graphicsLogs, steamGpuDrawing = steamGpuDrawing, bridgeFellBack = bridgeFellBack, bridgeFellBackMemory = bridgeFellBackMemory,
                         buildWatermark = buildWatermark,
                         clearCachedApps = clearCachedApps, adbPaired = adbPaired, memoryHud = memoryHud, backgroundAppLimit = backgroundAppLimit,
+                        syncBackend = SessionPrefs.syncBackendOf(fastSync, fsyncFirst, syncFallback),
                         tpUbwcMode = drivers.tpUbwcModeForDevice(), tpUbwcRestartRequired = drivers.tpUbwcRestartRequired(), canRestartApp = !runtimeChangesBlocked(),
                         gpuRuntimeDriver = gpuRuntimeDriver, gpuDisplayDriver = gpuDisplayDriver,
                         bootMovie = bootMovie, bootMovieSound = bootMovieSound,
@@ -1518,6 +1519,12 @@ class FrontEndActivity : ComponentActivity(), com.droidhost.launcher.ui.AgentPet
                         },
                         onClearCachedApps = { on -> SessionPrefs.setClearCachedApps(this, on); clearCachedApps = on },
                         onMemoryHud = { value -> SessionPrefs.setMemoryHud(this, value); memoryHud = value },
+                        onSyncBackend = { id ->
+                            SessionPrefs.setSyncBackend(this, id)
+                            fastSync = SessionPrefs.fastSync(this)
+                            fsyncFirst = SessionPrefs.fsyncFirst(this)
+                            syncFallback = SessionPrefs.syncFallback(this)
+                        },
                         onTpUbwcMode = { drivers.chooseTpUbwcMode(it) },
                         onRestartApp = { drivers.restartApp() },
                         onBackgroundAppLimit = { limit ->

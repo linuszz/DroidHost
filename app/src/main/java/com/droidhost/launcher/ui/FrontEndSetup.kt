@@ -387,6 +387,20 @@ internal fun SetupPanel(
                     }
                     TAB_PERFORMANCE -> {
                         DroidHostHudSettings(host, track = { key -> Modifier.testTag("setting-$key") })
+                        // fastSync / fsyncFirst / syncFallback are one atom (SessionPrefs.setSyncBackend); the
+                        // pushed PerformancePage keeps its three toggles as an in-session shortcut.
+                        SettingsGroup(stringResource(R.string.setup_group_sync)) {
+                            ChoiceRow(
+                                host, "sync-backend", stringResource(R.string.sync_backend_title), stringResource(R.string.sync_backend_hint),
+                                listOf(
+                                    com.droidhost.launcher.session.SessionPrefs.SYNC_NTSYNC to stringResource(R.string.sync_backend_ntsync),
+                                    com.droidhost.launcher.session.SessionPrefs.SYNC_FSYNC to stringResource(R.string.sync_backend_fsync),
+                                    com.droidhost.launcher.session.SessionPrefs.SYNC_ESYNC to stringResource(R.string.sync_backend_esync),
+                                    com.droidhost.launcher.session.SessionPrefs.SYNC_WINESERVER to stringResource(R.string.sync_backend_wineserver),
+                                ),
+                                s.syncBackend, onPick = a.onSyncBackend,
+                            )
+                        }
                         SettingsGroup(stringResource(R.string.setup_group_memory)) {
                             ChoiceRow(
                                 host, "memory-hud", stringResource(R.string.setup_memory_hud), stringResource(R.string.setup_memory_hud_hint),

@@ -3986,6 +3986,10 @@
     <string name="session_end_vulkan_device">The Linux graphics driver could not find a usable Vulkan device. Check that the selected Linux GPU driver supports this GPU.</string>
     <string name="session_end_gpu_unsupported">This session cannot start because this GPU has no compatible Linux Vulkan driver in the current setup. Adreno Turnip drivers cannot enable support for MediaTek/Mali GPUs.</string>
     <string name="setup_group_memory">Memory</string>
+    <string name="setup_group_sync">Sync</string>
+    <string name="gpu_route_venus_hint">Draw through the phone\'s own Mali driver. Needs Vulkan 1.2 or newer.</string>
+    <string name="gpu_route_bridge_title">Mali bridge</string>
+    <string name="gpu_route_bridge_hint">Draw through the experimental Mali bridge, on the phone\'s own driver.</string>
     <string name="setup_clear_cached">Clear cached apps before a session</string>
     <string name="setup_clear_cached_hint">When a session starts, DroidHost closes the apps Android keeps parked in the background, so the game has more memory. Wireless debugging must be on.</string>
     <string name="setup_clear_cached_unpaired">Needs DroidHost paired with Wireless debugging (Pair, below).</string>

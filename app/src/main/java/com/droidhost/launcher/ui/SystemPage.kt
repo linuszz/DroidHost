@@ -164,20 +164,37 @@ internal fun SystemPage(s: FrontEndState, a: FrontEndActions, modifier: Modifier
                     }
                     SYSTEM_COMPONENTS_TAB -> {
                         val host = rememberMenuHost()
+                        val ctx = LocalContext.current
                         val panel = s.componentsPanel
-                        s.tpUbwcMode?.let { ubwc ->
+                        if (s.tpUbwcMode != null || !s.adreno) {
                             SettingsGroup(stringResource(R.string.comp_gpu_drivers)) {
-                                ChoiceRow(
-                                    host, "tp-ubwc", stringResource(R.string.gpu_ubwc_title), stringResource(R.string.gpu_ubwc_hint),
-                                    listOf(
-                                        com.droidhost.launcher.session.SessionPrefs.TP_UBWC_AUTO to stringResource(R.string.common_auto),
-                                        com.droidhost.launcher.session.SessionPrefs.TP_UBWC_ON to stringResource(R.string.widgets_on),
-                                        com.droidhost.launcher.session.SessionPrefs.TP_UBWC_OFF to stringResource(R.string.widgets_off),
-                                    ), ubwc, onPick = a.onTpUbwcMode,
-                                )
-                                if (s.tpUbwcRestartRequired) {
-                                    if (s.canRestartApp) ActionRow(stringResource(R.string.gpu_ubwc_restart), null, stringResource(R.string.gpu_restart_now), a.onRestartApp)
-                                    else Note(stringResource(R.string.gpu_ubwc_restart))
+                                s.tpUbwcMode?.let { ubwc ->
+                                    ChoiceRow(
+                                        host, "tp-ubwc", stringResource(R.string.gpu_ubwc_title), stringResource(R.string.gpu_ubwc_hint),
+                                        listOf(
+                                            com.droidhost.launcher.session.SessionPrefs.TP_UBWC_AUTO to stringResource(R.string.common_auto),
+                                            com.droidhost.launcher.session.SessionPrefs.TP_UBWC_ON to stringResource(R.string.widgets_on),
+                                            com.droidhost.launcher.session.SessionPrefs.TP_UBWC_OFF to stringResource(R.string.widgets_off),
+                                        ), ubwc, onPick = a.onTpUbwcMode,
+                                    )
+                                    if (s.tpUbwcRestartRequired) {
+                                        if (s.canRestartApp) ActionRow(stringResource(R.string.gpu_ubwc_restart), null, stringResource(R.string.gpu_restart_now), a.onRestartApp)
+                                        else Note(stringResource(R.string.gpu_ubwc_restart))
+                                    }
+                                }
+                                if (!s.adreno) {
+                                    val gpuName = com.droidhost.launcher.core.DeviceSupport.gpuName(ctx)
+                                    val bridgeUsable = com.droidhost.launcher.core.DeviceSupport.bridgeUsable()
+                                    ToggleRow(
+                                        host, "venus", stringResource(R.string.drivers_route_venus), stringResource(R.string.gpu_route_venus_hint),
+                                        s.venus, onChange = a.onVenus,
+                                    )
+                                    if (s.venus && s.venusHostVulkan != null) Note(stringResource(R.string.setup_gpu_venus_host_too_old, gpuName, s.venusHostVulkan))
+                                    ToggleRow(
+                                        host, "vk-bridge", stringResource(R.string.gpu_route_bridge_title), stringResource(R.string.gpu_route_bridge_hint),
+                                        s.vkBridge, enabled = bridgeUsable, onChange = a.onVkBridge,
+                                    )
+                                    if (!bridgeUsable) Note(stringResource(R.string.setup_gpu_bridge_unusable, gpuName))
                                 }
                             }
                         }
