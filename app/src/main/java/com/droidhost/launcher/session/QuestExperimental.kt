@@ -33,10 +33,8 @@ object QuestExperimental {
     fun applyAutoDrivers(context: Context): Boolean {
         if (SessionPrefs.gpuDriverMode(context) != SessionPrefs.GPU_DRIVERS_AUTO) return false
         val driver = defaultAndroidDriver() ?: return false
-        context.getSharedPreferences("session", Context.MODE_PRIVATE).edit()
-            .putString("androidDriver", driver)
-            .putString("linuxDriver", "")
-            .apply()
+        SessionPrefs.setAndroidDriver(context, driver)
+        SessionPrefs.setLinuxDriver(context, "")
         return true
     }
 
@@ -45,13 +43,12 @@ object QuestExperimental {
         val prefs = context.getSharedPreferences("session", Context.MODE_PRIVATE)
         val defaultsKey = if (isQuest2()) "quest2DefaultsV1" else "questDefaultsV1"
         if (!prefs.getBoolean(defaultsKey, false)) {
-            prefs.edit()
-                .putString("gpuDriverMode", SessionPrefs.GPU_DRIVERS_MANUAL)
-                .putString("androidDriver", if (isQuest2()) DRIVER_A6XX else DRIVER)
-                .putString("linuxDriver", "")
-                .putBoolean("hdr.steam", true)
-                .putBoolean(defaultsKey, true)
-                .apply()
+            SessionPrefs.setGpuDriverMode(context, SessionPrefs.GPU_DRIVERS_MANUAL)
+            SessionPrefs.setAndroidDriver(context, if (isQuest2()) DRIVER_A6XX else DRIVER)
+            SessionPrefs.setLinuxDriver(context, "")
+            SessionPrefs.setHdr(context, "steam", true)
+            // Written last so an interrupted first launch applies the defaults again instead of skipping them.
+            prefs.edit().putBoolean(defaultsKey, true).apply()
         }
         val report = buildString {
             appendLine("DroidHost Quest Experimental ${BuildConfig.VERSION_NAME}")

@@ -63,6 +63,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -324,7 +325,8 @@ internal fun SetupPanel(
                             )
                             if (SessionPrefs.upscalerHasSharpness(upscaler)) SliderRow(
                                 stringResource(R.string.display_sharpness), null, sharpness, 0..100, step = 5,
-                                format = { "$it%" }, onChange = { pct -> sharpness = pct; SessionPrefs.setUpscaleSharpness(ctx, pct) },
+                                format = { "$it%" }, modifier = Modifier.testTag("setting-upscale-sharpness"),
+                                onChange = { pct -> sharpness = pct; SessionPrefs.setUpscaleSharpness(ctx, pct) },
                             )
                             // 界面缩放：会话内桌面输出的缩放，与会话快捷键同源（SessionPrefs.guestUiScalePercent，设计 §4.3）。
                             var guestUiScale by remember { mutableStateOf(SessionPrefs.guestUiScalePercent(ctx)) }
@@ -344,7 +346,7 @@ internal fun SetupPanel(
                         ScreenEffectsGroup(host, effects, upscaler,
                             onEffects = { e -> effects = e; SessionPrefs.setScreenEffects(ctx, e) },
                             onUpscaler = { mode -> upscaler = mode; SessionPrefs.setUpscaler(ctx, mode) },
-                            advancedExpanded = effectsExpanded, onAdvancedToggle = { effectsExpanded = !effectsExpanded }) { Modifier }
+                            advancedExpanded = effectsExpanded, onAdvancedToggle = { effectsExpanded = !effectsExpanded }) { key -> Modifier.testTag("setting-$key") }
                         // 帧生成：写 frame_gen 的全局键，每游戏覆盖仍留在游戏上下文（设计 §4.5 / 原型⑥）。
                         var frameGen by remember { mutableStateOf(com.droidhost.launcher.gpu.FrameGen.mode(ctx)) }
                         val losslessReady = remember(ctx) { com.droidhost.launcher.gpu.Lossless.state(ctx).ready }
@@ -384,7 +386,7 @@ internal fun SetupPanel(
                         }
                     }
                     TAB_PERFORMANCE -> {
-                        DroidHostHudSettings(host)
+                        DroidHostHudSettings(host, track = { key -> Modifier.testTag("setting-$key") })
                         SettingsGroup(stringResource(R.string.setup_group_memory)) {
                             ChoiceRow(
                                 host, "memory-hud", stringResource(R.string.setup_memory_hud), stringResource(R.string.setup_memory_hud_hint),
