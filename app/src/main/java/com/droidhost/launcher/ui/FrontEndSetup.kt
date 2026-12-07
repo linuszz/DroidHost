@@ -84,6 +84,14 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import android.os.SystemClock
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 
 
 internal enum class CheckState { OK, WARN, BUSY }
@@ -108,6 +116,11 @@ private const val TAB_LAUNCHER = "launcher"
 private const val TAB_NETWORK = "network"
 private const val TAB_GLASSES = "glasses"
 private const val TAB_ADVANCED = "advanced"
+
+// Composing one settings page costs 45-134ms on the UI thread (measured on Mi12). The
+// warm-up only starts once the panel has been untouched for this long, so that cost never
+// lands inside a scroll gesture the user is in the middle of.
+private const val IDLE_BEFORE_WARM_MS = 1200L
 
 @Composable
 internal fun CheckRow(state: CheckState, title: String, detail: String?, divider: Boolean = true, action: (@Composable () -> Unit)? = null) {
@@ -278,12 +291,49 @@ internal fun SetupPanel(
         }
     }
     val runtimeOk = s.ready && !s.busy && !s.removalPending
+    // Stamps the last touch and the last scroll of the settings panel. The warm-up waits for
+    // the panel to go quiet, because a warm-up composes a whole page on the UI thread.
+    val lastInteraction = remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
+    val idleGuard = remember {
+        Modifier
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent(PointerEventPass.Initial)
+                        lastInteraction.longValue = SystemClock.uptimeMillis()
+                    }
+                }
+            }
+            .nestedScroll(object : NestedScrollConnection {
+                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                    if (consumed.y != 0f) lastInteraction.longValue = SystemClock.uptimeMillis()
+                    return Offset.Zero
+                }
+            })
+    }
+    // The tabs share stable callbacks and their own state mirror. The activity rebuilds
+    // both on every recomposition, and fresh identities there are what stopped Compose
+    // from skipping the rows of a tab that had not changed.
+    val actions = remember { SetupActions(a) }
+    val callbacks = remember { SetupCallbacks(s) }
+    SideEffect {
+        actions.live = a
+        actions.hasController = a.controller != null
+        callbacks.rawState = s
+        callbacks.pick = pick
+        callbacks.onPairWirelessDebugging = onPairWirelessDebugging
+        callbacks.onEditSgdbKey = { editSgdbKey = true }
+        callbacks.onEditDownloadPrefix = { editDownloadPrefix = true }
+        callbacks.onEditDownloadProxy = { editDownloadProxy = true }
+        callbacks.onOpenSyncAdvanced = { syncAdvanced = true }
+        callbacks.onRequestDeleteSessionLog = { folder -> deleteSessionLogs = folder }
+    }
     Rise(0, Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier.fillMaxSize().bumpers(
                 onPrevious = { pick(tabs[(tabIndex + tabs.size - 1) % tabs.size].first) },
                 onNext = { pick(tabs[(tabIndex + 1) % tabs.size].first) },
-            ),
+            ).then(idleGuard),
         ) {
             HostTopBar(stringResource(R.string.setup_title), padH = if (LocalNarrowPane.current) 20.dp else 28.dp)
             ChipBar {
@@ -296,36 +346,37 @@ internal fun SetupPanel(
                 val keptTabs = remember { mutableStateListOf<String>() }
                 val liveTabs = if (keptTabs.contains(tab)) keptTabs.toList() else keptTabs.toList() + tab
                 SideEffect { if (!keptTabs.contains(tab)) keptTabs.add(tab) }
-                // Warm the neighbouring tabs once the page is idle, so the first visit to a
-                // tab no longer pays the whole composition cost while the user waits for it.
+                // Warm every tab that has not been visited yet, one per idle window: the
+                // first visit to a tab no longer pays the whole composition cost while the
+                // user waits for it, and the idle wait keeps that cost out of a scroll.
+                // The two neighbours come first because they are the likeliest next pick.
                 LaunchedEffect(tab) {
-                    kotlinx.coroutines.delay(700)
-                    val i = tabs.indexOfFirst { it.first == tab }
+                    val order = tabs.map { it.first }
+                    val i = order.indexOf(tab)
                     if (i < 0) return@LaunchedEffect
-                    for (n in listOf(tabs[(i + 1) % tabs.size].first, tabs[(i + tabs.size - 1) % tabs.size].first)) {
+                    val near = listOf(order[(i + 1) % order.size], order[(i + order.size - 1) % order.size])
+                    val far = order.filter { it != tab && it !in near }
+                    for (n in near + far) {
+                        if (keptTabs.contains(n)) continue
+                        while (SystemClock.uptimeMillis() - lastInteraction.longValue < IDLE_BEFORE_WARM_MS) {
+                            kotlinx.coroutines.delay(120)
+                        }
                         if (!keptTabs.contains(n)) {
                             keptTabs.add(n)
-                            kotlinx.coroutines.delay(300)
+                            kotlinx.coroutines.delay(350)
                         }
                     }
                 }
-                fun newPageEnv(): SetupPageEnv = SetupPageEnv(
-                    s, a, host, ctx, logsRefresh, runtimeOk, pick, onPairWirelessDebugging,
-                    onEditSgdbKey = { editSgdbKey = true },
-                    onEditDownloadPrefix = { editDownloadPrefix = true },
-                    onEditDownloadProxy = { editDownloadProxy = true },
-                    onOpenSyncAdvanced = { syncAdvanced = true },
-                    onRequestDeleteSessionLog = { folder -> deleteSessionLogs = folder },
-                )
                 liveTabs.forEach { page ->
                     val selected = page == tab
                     key(page) {
-                        // The env identity is what Compose compares: a hidden page keeps the env
-                        // it was last shown with, so it is skipped instead of recomposed.
-                        val holder = remember(page) { SetupEnvHolder() }
-                        val live = remember(page, s, a, logsRefresh, runtimeOk) { newPageEnv() }
-                        if (selected) holder.env = live
-                        val env = holder.env ?: live
+                        // One mirror and one env per tab, both created once: the env identity
+                        // is what Compose compares, so a tab whose values did not change is
+                        // skipped whole. The mirror only follows the live state while the tab
+                        // is on screen, which is what keeps a hidden tab frozen.
+                        val live = remember(page) { SetupLiveState().also { it.sync(s, logsRefresh, runtimeOk) } }
+                        val env = remember(page) { SetupPageEnv(live, actions, host, ctx, callbacks) }
+                        if (selected) SideEffect { live.sync(s, logsRefresh, runtimeOk) }
                         Box(
                             Modifier.fillMaxSize()
                                 .graphicsLayer { if (!selected) translationY = -100000f }
@@ -838,28 +889,199 @@ private fun GradientColorRows() {
 }
 
 /**
- * Everything one settings tab needs. Identity is what Compose compares, so a hidden tab
- * whose env did not change is skipped whole instead of being recomposed row by row.
+ * The values the settings tabs show, as observable fields. The activity builds a new
+ * [FrontEndState] on every recomposition, so a tab used to be handed a fresh snapshot each
+ * time: every row then saw a new callback identity, so Compose could not skip a single
+ * row, and switching back to a tab re-laid the whole page out (10-13ms of font shaping,
+ * a 36-40ms frame on Mi12). One of these per tab keeps the identity stable, and only a
+ * value that really changed invalidates the rows that show it.
+ */
+@Stable
+internal class SetupLiveState {
+    var adbPaired by mutableStateOf(false)
+    var addedGamesArt by mutableStateOf(true)
+    var adreno by mutableStateOf(true)
+    var agentCommands by mutableStateOf(false)
+    var androidTextFieldKeyboard by mutableStateOf(false)
+    var animationsEnabled by mutableStateOf(true)
+    var appScale by mutableStateOf(com.droidhost.launcher.core.AppUiPrefs.DEFAULT_SCALE)
+    var backgroundAppLimit by mutableStateOf(-1)
+    var bootMovie by mutableStateOf<String?>(null)
+    var bootMovieImporting by mutableStateOf(false)
+    var bootMovieProgress by mutableStateOf(-1)
+    var bootMovieSound by mutableStateOf(true)
+    var clearCachedApps by mutableStateOf(false)
+    var controller by mutableStateOf<com.droidhost.launcher.input.ControllerPrefs.Settings?>(null)
+    var downloadMirror by mutableStateOf("")
+    var downloadPrefix by mutableStateOf("")
+    var downloadProxy by mutableStateOf("")
+    var downloadSource by mutableStateOf(DownloadSource.MODE_AUTO)
+    var dualScreenControls by mutableStateOf(true)
+    var dualScreenDevice by mutableStateOf(false)
+    var dualScreenMode by mutableStateOf(com.droidhost.launcher.input.DualScreen.MODE_AUTO)
+    var dualScreenSessions by mutableStateOf(com.droidhost.launcher.input.DualScreen.MODE_AUTO)
+    var enhancedDiagnosticsArmed by mutableStateOf(false)
+    var fontScale by mutableStateOf(100)
+    var gameDebugLogsEnabled by mutableStateOf(false)
+    var gameDebugLogsNeedsRestart by mutableStateOf(false)
+    var graphicsLogs by mutableStateOf(false)
+    var homePage by mutableStateOf(com.droidhost.launcher.core.AppUiPrefs.HOME_PAGE_DESKTOP)
+    var homeScreenEnabled by mutableStateOf(false)
+    var language by mutableStateOf("")
+    var launcherFullscreen by mutableStateOf(true)
+    var launcherIcon by mutableStateOf(com.droidhost.launcher.LauncherIcon.DARK)
+    var launcherOrientation by mutableStateOf(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER)
+    var logsEnabled by mutableStateOf(false)
+    var memoryHud by mutableStateOf("off")
+    var orientation by mutableStateOf(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE)
+    var reduceTransparency by mutableStateOf(false)
+    var sgdbUserKey by mutableStateOf(false)
+    var soundtracksEnabled by mutableStateOf(true)
+    var soundtracksIngame by mutableStateOf(false)
+    var steamGpuDrawing by mutableStateOf(false)
+    var syncBackend by mutableStateOf(SessionPrefs.SYNC_WINESERVER)
+    var theme by mutableStateOf(Themes.GRAPHITE)
+    var vacDiagnostics by mutableStateOf(false)
+    var logsRefresh by mutableStateOf(0)
+    var runtimeOk by mutableStateOf(false)
+
+    fun sync(s: FrontEndState, logsRefresh: Int, runtimeOk: Boolean) {
+        adbPaired = s.adbPaired
+        addedGamesArt = s.addedGamesArt
+        adreno = s.adreno
+        agentCommands = s.agentCommands
+        androidTextFieldKeyboard = s.androidTextFieldKeyboard
+        animationsEnabled = s.animationsEnabled
+        appScale = s.appScale
+        backgroundAppLimit = s.backgroundAppLimit
+        bootMovie = s.bootMovie
+        bootMovieImporting = s.bootMovieImporting
+        bootMovieProgress = s.bootMovieProgress
+        bootMovieSound = s.bootMovieSound
+        clearCachedApps = s.clearCachedApps
+        if ((controller == null) != (s.controller == null)) controller = s.controller
+        downloadMirror = s.downloadMirror
+        downloadPrefix = s.downloadPrefix
+        downloadProxy = s.downloadProxy
+        downloadSource = s.downloadSource
+        dualScreenControls = s.dualScreenControls
+        dualScreenDevice = s.dualScreenDevice
+        dualScreenMode = s.dualScreenMode
+        dualScreenSessions = s.dualScreenSessions
+        enhancedDiagnosticsArmed = s.enhancedDiagnosticsArmed
+        fontScale = s.fontScale
+        gameDebugLogsEnabled = s.gameDebugLogsEnabled
+        gameDebugLogsNeedsRestart = s.gameDebugLogsNeedsRestart
+        graphicsLogs = s.graphicsLogs
+        homePage = s.homePage
+        homeScreenEnabled = s.homeScreenEnabled
+        language = s.language
+        launcherFullscreen = s.launcherFullscreen
+        launcherIcon = s.launcherIcon
+        launcherOrientation = s.launcherOrientation
+        logsEnabled = s.logsEnabled
+        memoryHud = s.memoryHud
+        orientation = s.orientation
+        reduceTransparency = s.reduceTransparency
+        sgdbUserKey = s.sgdbUserKey
+        soundtracksEnabled = s.soundtracksEnabled
+        soundtracksIngame = s.soundtracksIngame
+        steamGpuDrawing = s.steamGpuDrawing
+        syncBackend = s.syncBackend
+        theme = s.theme
+        vacDiagnostics = s.vacDiagnostics
+        this.logsRefresh = logsRefresh
+        this.runtimeOk = runtimeOk
+    }
+}
+/**
+ * Stable callbacks for the settings tabs. The activity rebuilds [FrontEndActions] on every
+ * recomposition and every settings row takes one of its callbacks as a parameter, so a
+ * fresh identity each time stopped Compose from skipping a single row. These forwarders
+ * keep their identity and read the live actions when they are actually invoked.
+ */
+@Stable
+internal class SetupActions(initial: FrontEndActions) {
+    var live: FrontEndActions = initial
+    var hasController: Boolean by mutableStateOf(initial.controller != null)
+
+    val onAddedGamesArt: (Boolean) -> Unit = { live.onAddedGamesArt(it) }
+    val onAgentCommands: () -> Unit = { live.onAgentCommands() }
+    val onAndroidTextFieldKeyboard: (Boolean) -> Unit = { live.onAndroidTextFieldKeyboard(it) }
+    val onAnimationsEnabled: (Boolean) -> Unit = { live.onAnimationsEnabled(it) }
+    val onAppScale: (Int) -> Unit = { live.onAppScale(it) }
+    val onBackgroundAppLimit: (Int) -> Unit = { live.onBackgroundAppLimit(it) }
+    val onBootMovie: (String) -> Unit = { live.onBootMovie(it) }
+    val onBootMovieChanged: () -> Unit = { live.onBootMovieChanged() }
+    val onBootMovieSound: (Boolean) -> Unit = { live.onBootMovieSound(it) }
+    val onClearCachedApps: (Boolean) -> Unit = { live.onClearCachedApps(it) }
+    val onClearLogs: () -> Unit = { live.onClearLogs() }
+    val onDownloadMirror: (String) -> Unit = { live.onDownloadMirror(it) }
+    val onDownloadSource: (String) -> Unit = { live.onDownloadSource(it) }
+    val onDualScreenControls: (Boolean) -> Unit = { live.onDualScreenControls(it) }
+    val onDualScreenMode: (String) -> Unit = { live.onDualScreenMode(it) }
+    val onDualScreenSessions: (String) -> Unit = { live.onDualScreenSessions(it) }
+    val onEnhancedDiagnostics: () -> Unit = { live.onEnhancedDiagnostics() }
+    val onFontScale: (Int) -> Unit = { live.onFontScale(it) }
+    val onGameDebugLogs: () -> Unit = { live.onGameDebugLogs() }
+    val onGraphicsLogs: () -> Unit = { live.onGraphicsLogs() }
+    val onHomePage: (String) -> Unit = { live.onHomePage(it) }
+    val onImportBootMovie: () -> Unit = { live.onImportBootMovie() }
+    val onLanguage: (String) -> Unit = { live.onLanguage(it) }
+    val onLauncherFullscreen: (Boolean) -> Unit = { live.onLauncherFullscreen(it) }
+    val onLauncherIcon: (String) -> Unit = { live.onLauncherIcon(it) }
+    val onLauncherOrientation: (Int) -> Unit = { live.onLauncherOrientation(it) }
+    val onLogs: () -> Unit = { live.onLogs() }
+    val onMemoryHud: (String) -> Unit = { live.onMemoryHud(it) }
+    val onOrientation: (Int) -> Unit = { live.onOrientation(it) }
+    val onReduceTransparency: (Boolean) -> Unit = { live.onReduceTransparency(it) }
+    val onRefreshRate: (Int) -> Unit = { live.onRefreshRate(it) }
+    val onResetSettings: () -> Unit = { live.onResetSettings() }
+    val onSaveSessionLog: (java.io.File) -> Unit = { live.onSaveSessionLog(it) }
+    val onShareLogs: () -> Unit = { live.onShareLogs() }
+    val onShareSessionLog: (java.io.File) -> Unit = { live.onShareSessionLog(it) }
+    val onSoundtracksIngame: (Boolean) -> Unit = { live.onSoundtracksIngame(it) }
+    val onSteamGpuDrawing: () -> Unit = { live.onSteamGpuDrawing() }
+    val onSyncBackend: (String) -> Unit = { live.onSyncBackend(it) }
+    val onTheme: (String) -> Unit = { live.onTheme(it) }
+    val onVacDiagnostics: () -> Unit = { live.onVacDiagnostics() }
+}
+/** Callbacks the settings tabs raise, gathered so that the tab env can stay stable. */
+@Stable
+internal class SetupCallbacks(rawState: FrontEndState) {
+    // The raw state, for the few panels that still take the whole object.
+    var rawState: FrontEndState = rawState
+    var pick: (String) -> Unit = {}
+    var onPairWirelessDebugging: () -> Unit = {}
+    var onEditSgdbKey: () -> Unit = {}
+    var onEditDownloadPrefix: () -> Unit = {}
+    var onEditDownloadProxy: () -> Unit = {}
+    var onOpenSyncAdvanced: () -> Unit = {}
+    var onRequestDeleteSessionLog: (java.io.File) -> Unit = {}
+}
+
+/**
+ * Everything one settings tab needs. Identity is what Compose compares, so a tab whose
+ * values did not change is skipped whole instead of being recomposed row by row.
  */
 @Stable
 internal class SetupPageEnv(
-    val s: FrontEndState,
-    val a: FrontEndActions,
+    val s: SetupLiveState,
+    val a: SetupActions,
     val host: MenuHost,
     val ctx: Context,
-    val logsRefresh: Int,
-    val runtimeOk: Boolean,
-    val pick: (String) -> Unit,
-    val onPairWirelessDebugging: () -> Unit,
-    val onEditSgdbKey: () -> Unit,
-    val onEditDownloadPrefix: () -> Unit,
-    val onEditDownloadProxy: () -> Unit,
-    val onOpenSyncAdvanced: () -> Unit,
-    val onRequestDeleteSessionLog: (java.io.File) -> Unit,
-)
-
-internal class SetupEnvHolder {
-    var env: SetupPageEnv? = null
+    private val cb: SetupCallbacks,
+) {
+    val logsRefresh: Int get() = s.logsRefresh
+    val runtimeOk: Boolean get() = s.runtimeOk
+    val rawState: FrontEndState get() = cb.rawState
+    val pick: (String) -> Unit = { cb.pick(it) }
+    val onPairWirelessDebugging: () -> Unit = { cb.onPairWirelessDebugging() }
+    val onEditSgdbKey: () -> Unit = { cb.onEditSgdbKey() }
+    val onEditDownloadPrefix: () -> Unit = { cb.onEditDownloadPrefix() }
+    val onEditDownloadProxy: () -> Unit = { cb.onEditDownloadProxy() }
+    val onOpenSyncAdvanced: () -> Unit = { cb.onOpenSyncAdvanced() }
+    val onRequestDeleteSessionLog: (java.io.File) -> Unit = { cb.onRequestDeleteSessionLog(it) }
 }
 
 @Composable
@@ -998,7 +1220,7 @@ private fun SetupTabBody(page: String, env: SetupPageEnv) {
             TAB_INPUT -> {
                 // 触摸与鼠标等全局输入项已并入内嵌输入页（同一滚动列表，见 InputSettingsPage）。
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    if (s.controller != null && a.controller != null) InputSettingsPage(onBack = { env.pick(TAB_INPUT) }, embedded = true)
+                    if (s.controller != null && a.hasController) InputSettingsPage(onBack = { env.pick(TAB_INPUT) }, embedded = true)
                     else Note(stringResource(R.string.setup_controller_unavailable))
                 }
                 if (s.dualScreenDevice) {
@@ -1097,7 +1319,7 @@ private fun SetupTabBody(page: String, env: SetupPageEnv) {
             }
             TAB_LAUNCHER -> {
                 var defaultTab by remember { mutableStateOf(SessionPrefs.defaultNavTab(ctx)) }
-                TabsSettingsGroup(host, s, a, defaultTab) { key ->
+                TabsSettingsGroup(host, env.rawState, env.a.live, defaultTab) { key ->
                     defaultTab = key
                     SessionPrefs.setDefaultNavTab(ctx, key)
                 }
@@ -1164,7 +1386,7 @@ private fun SetupTabBody(page: String, env: SetupPageEnv) {
             TAB_NETWORK -> {
                 SyncPanel(host, runtimeOk) { env.onOpenSyncAdvanced() }
                 SettingsGroup(stringResource(R.string.setup_group_download)) {
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp)) { DownloadControls(s, a) }
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp)) { DownloadControls(env.rawState, env.a.live) }
                     ChoiceRow(
                         host, "download-source", stringResource(R.string.setup_download_source), null,
                         listOf(
