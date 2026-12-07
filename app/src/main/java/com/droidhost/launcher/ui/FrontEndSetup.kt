@@ -78,6 +78,12 @@ import com.droidhost.launcher.core.DownloadSource
 import com.droidhost.launcher.session.SessionPrefs
 import com.droidhost.launcher.stores.download.StoreDownloadTier
 import com.droidhost.launcher.R
+import android.content.Context
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.semantics.clearAndSetSemantics
 
 
 internal enum class CheckState { OK, WARN, BUSY }
@@ -283,419 +289,49 @@ internal fun SetupPanel(
             ChipBar {
                 Box(Modifier.weight(1f)) { SheetChips(tabs.map { it.second }, tabIndex, chipFocus, onPick = { i -> pick(tabs[i].first) }) }
             }
-            Column(modifier = Modifier.weight(1f).fillMaxWidth().then(if (tab == TAB_INPUT) Modifier else Modifier.verticalScroll(rememberScrollState())).padding(bottom = if (tab == TAB_INPUT) LocalNavOverlayInset.current else maxOf(24.dp, LocalNavOverlayInset.current))) {
-                when (tab) {
-                    TAB_DISPLAY -> {
-                        var safeArea by remember { mutableStateOf(SessionPrefs.safeAreaMode(ctx)) }
-                        var refreshChoice by remember { mutableStateOf(SessionPrefs.refreshRateChoice(ctx)) }
-                        var upscaler by remember { mutableStateOf(SessionPrefs.upscaler(ctx)) }
-                        var sharpness by remember { mutableStateOf(SessionPrefs.upscaleSharpness(ctx)) }
-                        var pipAuto by remember { mutableStateOf(SessionPrefs.pipAutoEnter(ctx)) }
-                        var effects by remember { mutableStateOf(SessionPrefs.screenEffects(ctx)) }
-                        var effectsExpanded by rememberSaveable { mutableStateOf(false) }
-                        SettingsGroup(stringResource(R.string.setup_group_launcher_display)) {
-                            ChoiceRow(
-                                host, "launcher-orientation", stringResource(R.string.setup_launcher_orientation), null,
-                                com.droidhost.launcher.core.AppUiPrefs.orientationOptions.map { (value, label) -> value to stringResource(label) },
-                                s.launcherOrientation, onPick = a.onLauncherOrientation,
-                            )
-                            ToggleRow(
-                                host, "launcher-fullscreen", stringResource(R.string.setup_fullscreen),
-                                if (s.launcherFullscreen) stringResource(R.string.setup_fullscreen_on) else stringResource(R.string.setup_fullscreen_off),
-                                s.launcherFullscreen,
-                            ) { a.onLauncherFullscreen(it) }
-                            if (s.dualScreenDevice) {
-                                val dualModes = listOf(
-                                    com.droidhost.launcher.input.DualScreen.MODE_AUTO to stringResource(R.string.setup_dual_screen_auto),
-                                    com.droidhost.launcher.input.DualScreen.MODE_ON to stringResource(R.string.setup_dual_screen_on),
-                                    com.droidhost.launcher.input.DualScreen.MODE_OFF to stringResource(R.string.setup_dual_screen_off),
-                                )
-                                ChoiceRow(
-                                    host, "dual-screen", stringResource(R.string.setup_dual_screen_launcher), stringResource(R.string.setup_dual_screen_launcher_hint),
-                                    dualModes, s.dualScreenMode, onPick = a.onDualScreenMode,
-                                )
-                                ChoiceRow(
-                                    host, "dual-screen-sessions", stringResource(R.string.setup_dual_screen_sessions), stringResource(R.string.setup_dual_screen_sessions_hint),
-                                    dualModes, s.dualScreenSessions, onPick = a.onDualScreenSessions,
-                                )
-                            }
-                        }
-                        SettingsGroup(stringResource(R.string.setup_group_session_display)) {
-                            ChoiceRow(
-                                host, "orientation", stringResource(R.string.setup_session_orientation), stringResource(R.string.setup_session_orientation_hint),
-                                SessionPrefs.orientationOptions.map { (value, label) -> value to stringResource(label) },
-                                s.orientation, onPick = a.onOrientation,
-                            )
-                            ChoiceRow(
-                                host, "safe-area", stringResource(R.string.safe_area_mode), stringResource(R.string.safe_area_mode_hint),
-                                SessionPrefs.safeAreaModeOptions.map { (value, label) -> value to stringResource(label) },
-                                safeArea, onPick = { mode -> safeArea = mode; SessionPrefs.setSafeAreaMode(ctx, mode) },
-                            )
-                            // Same rate list as the session toolbar: auto (0), follow the system
-                            // peak, and every rate the panel offers below that peak.
-                            val peakHz = remember(ctx) {
-                                val peak = com.droidhost.launcher.session.PerfMode.peakRefreshCap(ctx)
-                                if (peak >= 1f) peak.toInt() else 0
-                            }
-                            val refreshRates = remember(ctx) {
-                                val activity = ctx as? android.app.Activity
-                                val display = if (Build.VERSION.SDK_INT >= 30) activity?.display else activity?.windowManager?.defaultDisplay
-                                val cur = display?.mode
-                                display?.supportedModes
-                                    ?.filter { cur != null && it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
-                                    ?.map { it.refreshRate.toInt() }?.distinct()?.sortedDescending().orEmpty()
-                            }
-                            ChoiceRow(
-                                host, "refresh-rate", stringResource(R.string.setup_refresh_rate), stringResource(R.string.setup_refresh_rate_hint),
-                                listOf(
-                                    0 to stringResource(R.string.common_auto),
-                                    com.droidhost.launcher.session.RefreshRatePolicy.FOLLOW_PEAK to
-                                        if (peakHz > 0) stringResource(R.string.setup_refresh_rate_peak_value, peakHz)
-                                        else stringResource(R.string.setup_refresh_rate_peak),
-                                ) + refreshRates.filter { peakHz <= 0 || it <= peakHz }.map { it to "$it Hz" },
-                                refreshChoice, onPick = { hz -> refreshChoice = hz; a.onRefreshRate(hz) },
-                            )
-                            ChoiceRow(
-                                host, "upscaler", stringResource(R.string.display_filter), null,
-                                SessionPrefs.upscalerChoices(ctx), upscaler,
-                                note = stringResource(R.string.display_filter_note),
-                                onPick = { mode -> upscaler = mode; SessionPrefs.setUpscaler(ctx, mode) },
-                            )
-                            if (SessionPrefs.upscalerHasSharpness(upscaler)) SliderRow(
-                                stringResource(R.string.display_sharpness), null, sharpness, 0..100, step = 5,
-                                format = { "$it%" }, modifier = Modifier.testTag("setting-upscale-sharpness"),
-                                onChange = { pct -> sharpness = pct; SessionPrefs.setUpscaleSharpness(ctx, pct) },
-                            )
-                            // 界面缩放：会话内桌面输出的缩放，与会话快捷键同源（SessionPrefs.guestUiScalePercent，设计 §4.3）。
-                            var guestUiScale by remember { mutableStateOf(SessionPrefs.guestUiScalePercent(ctx)) }
-                            ChoiceRow(
-                                host, "guest-ui-scale", stringResource(R.string.quick_ui_scale),
-                                stringResource(R.string.setup_guest_ui_scale_hint),
-                                listOf(100 to "100%", 150 to "150%", 200 to "200%"),
-                                guestUiScale,
-                                badge = stringResource(R.string.setup_tag_needs_restart),
-                                onPick = { pct -> guestUiScale = pct; SessionPrefs.setGuestUiScalePercent(ctx, pct) },
-                            )
-                            ToggleRow(host, "pip-auto", stringResource(R.string.pip_auto), null, pipAuto) { on ->
-                                pipAuto = on
-                                SessionPrefs.setPipAutoEnter(ctx, on)
-                            }
-                        }
-                        ScreenEffectsGroup(host, effects, upscaler,
-                            onEffects = { e -> effects = e; SessionPrefs.setScreenEffects(ctx, e) },
-                            onUpscaler = { mode -> upscaler = mode; SessionPrefs.setUpscaler(ctx, mode) },
-                            advancedExpanded = effectsExpanded, onAdvancedToggle = { effectsExpanded = !effectsExpanded }) { key -> Modifier.testTag("setting-$key") }
-                        // 帧生成：写 frame_gen 的全局键，每游戏覆盖仍留在游戏上下文（设计 §4.5 / 原型⑥）。
-                        var frameGen by remember { mutableStateOf(com.droidhost.launcher.gpu.FrameGen.mode(ctx)) }
-                        val losslessReady = remember(ctx) { com.droidhost.launcher.gpu.Lossless.state(ctx).ready }
-                        SettingsGroup(stringResource(R.string.frame_gen_title)) {
-                            ChoiceRow(
-                                host, "frame-gen", stringResource(R.string.frame_gen_title),
-                                stringResource(R.string.setup_frame_gen_global_hint),
-                                buildList {
-                                    add(com.droidhost.launcher.gpu.FrameGen.ENGINE_OFF to stringResource(R.string.frame_gen_off))
-                                    add(com.droidhost.launcher.gpu.FrameGen.ENGINE_DDFG to stringResource(R.string.frame_gen_ddfg, 2))
-                                    if (losslessReady) add(com.droidhost.launcher.gpu.FrameGen.ENGINE_LSFG to stringResource(R.string.frame_gen_lsfg, 2))
-                                },
-                                frameGen.engine,
-                                onPick = { engine ->
-                                    val mode = com.droidhost.launcher.gpu.FrameGen.Mode(engine, multiplier = frameGen.multiplier)
-                                    com.droidhost.launcher.gpu.FrameGen.set(ctx, mode)
-                                    frameGen = mode
-                                },
-                            )
-                        }
-                        ModeDefaultsGroup(host, ctx, com.droidhost.launcher.session.SessionService.MODE_DESKTOP)
-                        ModeDefaultsGroup(host, ctx, com.droidhost.launcher.session.SessionService.MODE_STEAM)
-                    }
-                    TAB_INPUT -> {
-                        // 触摸与鼠标等全局输入项已并入内嵌输入页（同一滚动列表，见 InputSettingsPage）。
-                        Box(Modifier.weight(1f).fillMaxWidth()) {
-                            if (s.controller != null && a.controller != null) InputSettingsPage(onBack = { pick(TAB_INPUT) }, embedded = true)
-                            else Note(stringResource(R.string.setup_controller_unavailable))
-                        }
-                        if (s.dualScreenDevice) {
-                            SettingsGroup(stringResource(R.string.setup_group_device)) {
-                                if (s.dualScreenSessions != com.droidhost.launcher.input.DualScreen.MODE_OFF) {
-                                    ToggleRow(host, "dual-screen-controls", stringResource(R.string.setup_dual_screen_controls),
-                                        stringResource(R.string.setup_dual_screen_controls_hint), s.dualScreenControls) { a.onDualScreenControls(it) }
-                                }
-                                ToggleRow(host, "android-text-field-keyboard", stringResource(R.string.setup_android_text_field_keyboard),
-                                    null, s.androidTextFieldKeyboard) { a.onAndroidTextFieldKeyboard(it) }
-                            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                // Every visited tab stays in the tree: a switch only changes which page is
+                // visible, so the page is no longer rebuilt from scratch. Measured on Mi12:
+                // 88-160ms per switch, all of it on the UI thread (compose + layout + record).
+                val keptTabs = remember { mutableStateListOf<String>() }
+                val liveTabs = if (keptTabs.contains(tab)) keptTabs.toList() else keptTabs.toList() + tab
+                SideEffect { if (!keptTabs.contains(tab)) keptTabs.add(tab) }
+                // Warm the neighbouring tabs once the page is idle, so the first visit to a
+                // tab no longer pays the whole composition cost while the user waits for it.
+                LaunchedEffect(tab) {
+                    kotlinx.coroutines.delay(700)
+                    val i = tabs.indexOfFirst { it.first == tab }
+                    if (i < 0) return@LaunchedEffect
+                    for (n in listOf(tabs[(i + 1) % tabs.size].first, tabs[(i + tabs.size - 1) % tabs.size].first)) {
+                        if (!keptTabs.contains(n)) {
+                            keptTabs.add(n)
+                            kotlinx.coroutines.delay(300)
                         }
                     }
-                    TAB_PERFORMANCE -> {
-                        DroidHostHudSettings(host, track = { key -> Modifier.testTag("setting-$key") })
-                        // fastSync / fsyncFirst / syncFallback are one atom (SessionPrefs.setSyncBackend); the
-                        // pushed PerformancePage keeps its three toggles as an in-session shortcut.
-                        SettingsGroup(stringResource(R.string.setup_group_sync)) {
-                            ChoiceRow(
-                                host, "sync-backend", stringResource(R.string.sync_backend_title), stringResource(R.string.sync_backend_hint),
-                                listOf(
-                                    com.droidhost.launcher.session.SessionPrefs.SYNC_NTSYNC to stringResource(R.string.sync_backend_ntsync),
-                                    com.droidhost.launcher.session.SessionPrefs.SYNC_FSYNC to stringResource(R.string.sync_backend_fsync),
-                                    com.droidhost.launcher.session.SessionPrefs.SYNC_ESYNC to stringResource(R.string.sync_backend_esync),
-                                    com.droidhost.launcher.session.SessionPrefs.SYNC_WINESERVER to stringResource(R.string.sync_backend_wineserver),
-                                ),
-                                s.syncBackend, onPick = a.onSyncBackend,
-                            )
-                        }
-                        SettingsGroup(stringResource(R.string.setup_group_memory)) {
-                            ChoiceRow(
-                                host, "memory-hud", stringResource(R.string.setup_memory_hud), stringResource(R.string.setup_memory_hud_hint),
-                                listOf(
-                                    com.droidhost.launcher.session.SessionPrefs.MEMORY_HUD_OFF to stringResource(R.string.game_env_off),
-                                    com.droidhost.launcher.session.SessionPrefs.MEMORY_HUD_SIMPLE to stringResource(R.string.setup_memory_hud_simple),
-                                    com.droidhost.launcher.session.SessionPrefs.MEMORY_HUD_ADVANCED to stringResource(R.string.setup_memory_hud_advanced),
-                                ),
-                                s.memoryHud, onPick = a.onMemoryHud,
-                            )
-                        }
-                    }
-                    TAB_APPEARANCE -> {
-                        SettingsGroup(stringResource(R.string.setup_group_look)) {
-                            SettingsRow(stringResource(R.string.setup_theme), stringResource(R.string.setup_theme_hint)) {
-                                Box {
-                                    ValueChip(stringResource(Themes.byId(s.theme).label), host.open == "theme") { host.open = if (host.open == "theme") null else "theme" }
-                                    AnchoredMenu(host.open == "theme", onDismiss = { if (host.open == "theme") host.open = null }, title = stringResource(R.string.setup_theme)) { firstItemFocus ->
-                                        Themes.all.forEachIndexed { index, theme ->
-                                            MenuItem(stringResource(theme.label), checked = s.theme == theme.id, focusRequester = if (index == 0) firstItemFocus else null) {
-                                                a.onTheme(theme.id)
-                                                host.open = null
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            if (s.theme == Themes.INNER_GAMER) RgbSpeedRow()
-                            if (s.theme == Themes.GRADIENT) GradientColorRows()
-                            ChoiceRow(
-                                host, "app-scale", stringResource(R.string.setup_app_scale), stringResource(R.string.setup_app_scale_hint),
-                                com.droidhost.launcher.core.AppUiPrefs.scales.map { percent ->
-                                    percent to stringResource(
-                                        if (percent == com.droidhost.launcher.core.AppUiPrefs.DEFAULT_SCALE) R.string.setup_app_scale_default
-                                        else R.string.ctrl_percent, percent,
-                                    )
-                                }, s.appScale, onPick = a.onAppScale,
-                            )
-                            SliderRow(
-                                stringResource(R.string.setup_font_scale), stringResource(R.string.setup_font_scale_hint),
-                                s.fontScale, SessionPrefs.FONT_SCALE_RANGE, step = 5, format = { "$it%" },
-                                onChange = a.onFontScale,
-                            )
-                            ChoiceRow(
-                                host, "launcher-icon", stringResource(R.string.setup_launcher_icon), null,
-                                com.droidhost.launcher.LauncherIcon.options.map { (style, label) -> style to stringResource(label) },
-                                s.launcherIcon, onPick = a.onLauncherIcon,
-                            )
-                            ToggleRow(host, "launcher-animations", stringResource(R.string.setup_animations), null,
-                                s.animationsEnabled, onChange = a.onAnimationsEnabled)
-                            ToggleRow(host, "launcher-reduce-transparency", stringResource(R.string.setup_reduce_transparency), stringResource(R.string.setup_reduce_transparency_hint),
-                                s.reduceTransparency, onChange = a.onReduceTransparency)
-                            val railContext = androidx.compose.ui.platform.LocalContext.current
-                            remember { RailLabels.load(railContext) }
-                            ToggleRow(host, "rail-labels", stringResource(R.string.setup_rail_labels), stringResource(R.string.setup_rail_labels_hint), RailLabels.shown) { RailLabels.set(railContext, it) }
-                            LanguageRow(host, s.language, a.onLanguage)
-                            if (s.soundtracksEnabled) ToggleRow(host, "soundtracks-ingame", stringResource(R.string.setup_soundtracks_ingame), stringResource(R.string.setup_soundtracks_ingame_hint), s.soundtracksIngame, onChange = a.onSoundtracksIngame)
-                        }
-                        // Game-art rows stay here until §4.7 decides their fate.
-                        SettingsGroup(stringResource(R.string.setup_group_art)) {
-                            ToggleRow(host, "added-art", stringResource(R.string.mode_added_art), stringResource(R.string.mode_added_art_hint), s.addedGamesArt) { a.onAddedGamesArt(it) }
-                            ActionRow(
-                                stringResource(R.string.mode_sgdb_key), if (s.sgdbUserKey) stringResource(R.string.mode_sgdb_key_yours) else null,
-                                stringResource(R.string.mode_sgdb_edit), onClick = { editSgdbKey = true },
-                            )
-                        }
-                    }
-                    TAB_LAUNCHER -> {
-                        var defaultTab by remember { mutableStateOf(SessionPrefs.defaultNavTab(ctx)) }
-                        TabsSettingsGroup(host, s, a, defaultTab) { key ->
-                            defaultTab = key
-                            SessionPrefs.setDefaultNavTab(ctx, key)
-                        }
-                        // Launcher-identity prefs live here, not in System > Overview (design D-4).
-                        if (s.homeScreenEnabled) {
-                            var hideHomeFromRecents by remember { mutableStateOf(com.droidhost.launcher.core.AppUiPrefs.hideHomeFromRecents(ctx)) }
-                            SettingsGroup(stringResource(R.string.setup_group_home)) {
-                                ToggleRow(
-                                    host, "hide-home-from-recents", stringResource(R.string.setup_hide_home_from_recents),
-                                    stringResource(R.string.setup_hide_home_from_recents_hint), hideHomeFromRecents,
-                                ) { hidden ->
-                                    hideHomeFromRecents = hidden
-                                    com.droidhost.launcher.core.AppUiPrefs.setHideHomeFromRecents(ctx, hidden)
-                                }
-                                ChoiceRow(
-                                    host, "home-page", stringResource(R.string.setup_home_page), stringResource(R.string.setup_home_page_hint),
-                                    com.droidhost.launcher.core.AppUiPrefs.homePageOptions.map { (value, label) -> value to stringResource(label) },
-                                    s.homePage, onPick = a.onHomePage,
-                                )
-                            }
-                        }
-                        SettingsGroup(stringResource(R.string.setup_group_cache)) {
-                            ToggleRow(
-                                host, "clear-cached-apps", stringResource(R.string.setup_clear_cached),
-                                stringResource(if (s.adbPaired) R.string.setup_clear_cached_hint else R.string.setup_clear_cached_unpaired),
-                                s.clearCachedApps, enabled = s.adbPaired || s.clearCachedApps,
-                            ) { a.onClearCachedApps(it) }
-                            ChoiceRow(
-                                host, "background-app-limit", stringResource(R.string.setup_bg_limit),
-                                stringResource(if (s.adbPaired) R.string.setup_bg_limit_hint else R.string.setup_clear_cached_unpaired),
-                                listOf(
-                                    com.droidhost.launcher.core.BackgroundAppLimit.OFF to stringResource(R.string.game_env_off),
-                                    4 to stringResource(R.string.setup_bg_limit_4),
-                                    1 to stringResource(R.string.setup_bg_limit_1),
-                                    0 to stringResource(R.string.setup_bg_limit_0),
-                                ),
-                                s.backgroundAppLimit, enabled = s.adbPaired || s.backgroundAppLimit != com.droidhost.launcher.core.BackgroundAppLimit.OFF,
-                                onPick = a.onBackgroundAppLimit,
-                            )
-                            if (!s.adbPaired) ActionRow(
-                                stringResource(R.string.setup_adb_pair), stringResource(R.string.setup_adb_pair_hint),
-                                stringResource(R.string.setup_adb_pair_button), onPairWirelessDebugging,
-                            )
-                        }
-                        // 开机动画是全局项：从模式设置迁到「启动器与 Tab」（设计 §4.3 / 原型⑥屏）。
-                        if (s.bootMovie != null) BootMovieGroup(
-                            ModeSettings(
-                                bootMovie = s.bootMovie,
-                                bootMovieSound = s.bootMovieSound,
-                                bootMovieImporting = s.bootMovieImporting,
-                                bootMovieProgress = s.bootMovieProgress,
-                            ),
-                            ModeSettingsActions(
-                                onResolution = {},
-                                onHdr = {},
-                                onBootMovie = a.onBootMovie,
-                                onBootMovieSound = a.onBootMovieSound,
-                                onImportBootMovie = a.onImportBootMovie,
-                                onBootMovieChanged = a.onBootMovieChanged,
-                            ),
-                            host,
-                        )
-                    }
-                    TAB_NETWORK -> {
-                        SyncPanel(host, runtimeOk) { syncAdvanced = true }
-                        SettingsGroup(stringResource(R.string.setup_group_download)) {
-                            Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp)) { DownloadControls(s, a) }
-                            ChoiceRow(
-                                host, "download-source", stringResource(R.string.setup_download_source), null,
-                                listOf(
-                                    DownloadSource.MODE_AUTO to stringResource(R.string.setup_download_source_auto),
-                                    DownloadSource.MODE_DIRECT to stringResource(R.string.setup_download_source_direct),
-                                    DownloadSource.MODE_MIRROR to stringResource(R.string.setup_download_source_mirror),
-                                    DownloadSource.MODE_CUSTOM to stringResource(R.string.setup_download_source_custom),
-                                ),
-                                s.downloadSource, onPick = a.onDownloadSource,
-                            )
-                            if (s.downloadSource == DownloadSource.MODE_MIRROR) {
-                                ChoiceRow(
-                                    host, "download-mirror", stringResource(R.string.setup_download_mirror), null,
-                                    DownloadSource.MIRRORS.map { it.host to it.host },
-                                    s.downloadMirror, onPick = a.onDownloadMirror,
-                                )
-                            }
-                            if (s.downloadSource == DownloadSource.MODE_CUSTOM) {
-                                ActionRow(
-                                    stringResource(R.string.setup_download_prefix),
-                                    s.downloadPrefix.takeIf { it.isNotEmpty() },
-                                    stringResource(R.string.mode_sgdb_edit),
-                                    onClick = { editDownloadPrefix = true },
-                                )
-                            }
-                            ActionRow(
-                                stringResource(R.string.setup_download_proxy),
-                                s.downloadProxy.takeIf { it.isNotEmpty() },
-                                stringResource(R.string.mode_sgdb_edit),
-                                onClick = { editDownloadProxy = true },
-                            )
-                        }
-                    }
-                    TAB_GLASSES -> GlassesSetupPanel()
-                    TAB_ADVANCED -> {
-                        SettingsGroup(stringResource(R.string.setup_tab_diagnostics)) {
-                            ToggleRow(host, "logs", stringResource(R.string.setup_logs), stringResource(R.string.setup_logs_hint), s.logsEnabled) { a.onLogs() }
-                            ToggleRow(
-                                host, "enhanced-diagnostics", stringResource(R.string.setup_enhanced_diagnostics),
-                                stringResource(R.string.setup_enhanced_diagnostics_hint), s.enhancedDiagnosticsArmed,
-                            ) { a.onEnhancedDiagnostics() }
-                            // game-debug-logs / vacdiag / steam-gpu-drawing are game-facing rows pending §4.7.
-                            ToggleRow(
-                                host, "game-debug-logs", stringResource(R.string.setup_game_debug_logs),
-                                stringResource(if (s.gameDebugLogsNeedsRestart) R.string.setup_game_debug_logs_restart else R.string.setup_game_debug_logs_hint),
-                                s.gameDebugLogsEnabled,
-                                enabled = s.logsEnabled,
-                            ) { a.onGameDebugLogs() }
-                            ToggleRow(host, "vacdiag", stringResource(R.string.setup_vac_diag), stringResource(R.string.setup_vac_diag_hint), s.vacDiagnostics) { a.onVacDiagnostics() }
-                            ToggleRow(host, "agent-commands", stringResource(R.string.setup_agent_commands), null, s.agentCommands) { a.onAgentCommands() }
-                            if (com.droidhost.launcher.agent.AgentHost.available) {
-                                val agentContext = androidx.compose.ui.platform.LocalContext.current
-                                ToggleRow(host, "agent-pet", stringResource(R.string.setup_agent_pet), stringResource(R.string.setup_agent_pet_hint), AgentPet.enabled) {
-                                    AgentPet.set(agentContext, it)
-                                }
-                                if (AgentPet.enabled && !AgentPet.allowed) ActionRow(
-                                    stringResource(R.string.setup_agent_pet_float), stringResource(R.string.setup_agent_pet_float_hint),
-                                    stringResource(R.string.setup_agent_pet_allow), onClick = { AgentPet.requestFloating(agentContext) },
-                                )
-                            }
-                            ToggleRow(host, "graphics-logs", stringResource(R.string.setup_graphics_logs), stringResource(R.string.setup_graphics_logs_hint), s.graphicsLogs) { a.onGraphicsLogs() }
-                            if (!s.adreno && com.droidhost.launcher.session.SessionPrefs.steamGpuCompositingAllowed()) ToggleRow(host, "steam-gpu-drawing", stringResource(R.string.setup_steam_gpu_drawing), stringResource(R.string.setup_steam_gpu_drawing_hint), s.steamGpuDrawing) { a.onSteamGpuDrawing() }
-                            ActionRow(stringResource(R.string.setup_latest_logs), stringResource(R.string.drawer_logs_hint), stringResource(R.string.drawer_share_logs), a.onShareLogs,
-                                progress = com.droidhost.launcher.session.SessionLogShare.progress)
-                            androidx.compose.material3.HorizontalDivider()
-                            Text(stringResource(R.string.setup_log_sessions), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
-                            Text(stringResource(R.string.setup_log_export_hint), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp))
-                            val sessionLogs = remember(ctx, logsRefresh) { com.droidhost.launcher.session.SessionLogShare.sessions(ctx).asReversed() }
-                            if (sessionLogs.isEmpty()) {
-                                Text(stringResource(R.string.setup_log_empty), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
-                            }
-                            sessionLogs.forEach { folder ->
-                                val active = folder == com.droidhost.launcher.session.SessionPaths.current()
-                                var details by remember(folder) { mutableStateOf<com.droidhost.launcher.session.SessionLogShare.Details?>(null) }
-                                LaunchedEffect(folder, logsRefresh) {
-                                    details = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                        com.droidhost.launcher.session.SessionLogShare.details(folder)
-                                    }
-                                }
-                                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
-                                    Text(folder.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    details?.let { detail ->
-                                        Text(
-                                            stringResource(R.string.setup_log_size_date,
-                                                android.text.format.Formatter.formatShortFileSize(ctx, detail.sizeBytes),
-                                                "${android.text.format.DateFormat.getDateFormat(ctx).format(java.util.Date(detail.modifiedAt))} ${android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date(detail.modifiedAt))}"),
-                                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                    if (active) Text(stringResource(R.string.setup_log_current), fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-                                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        SecondaryButton(stringResource(R.string.setup_log_share), enabled = com.droidhost.launcher.session.SessionLogShare.progress == null, compact = true, modifier = Modifier.weight(1f)) { a.onShareSessionLog(folder) }
-                                        SecondaryButton(stringResource(R.string.setup_log_save), enabled = com.droidhost.launcher.session.SessionLogShare.progress == null, compact = true, modifier = Modifier.weight(1f)) { a.onSaveSessionLog(folder) }
-                                        SecondaryButton(stringResource(R.string.setup_log_delete), compact = true, enabled = !active, modifier = Modifier.weight(1f)) { deleteSessionLogs = folder }
-                                    }
-                                }
-                                androidx.compose.material3.HorizontalDivider()
-                            }
-                            ActionRow(stringResource(R.string.setup_saved_logs), stringResource(R.string.setup_saved_logs_hint, com.droidhost.launcher.session.SessionPaths.KEEP_SESSIONS), stringResource(R.string.setup_clear_logs), a.onClearLogs)
-                            ActionRow(stringResource(R.string.setup_reset_settings), stringResource(R.string.setup_reset_settings_hint),
-                                stringResource(R.string.setup_reset_settings_button), a.onResetSettings)
-                        }
-                        SettingsGroup(stringResource(R.string.setup_group_container)) {
-                            GameEnvironmentRow(
-                                initialScope = "",
-                                label = stringResource(R.string.setup_container_env),
-                                hint = stringResource(R.string.setup_container_env_hint),
-                                restartTag = true,
-                            )
-                            val allFilesMissing = com.droidhost.launcher.files.AllFilesAccess.missing()
-                            SettingsRow(stringResource(R.string.setup_all_files),
-                                stringResource(if (allFilesMissing) R.string.setup_all_files_hint else R.string.setup_all_files_granted)) {
-                                SecondaryButton(stringResource(R.string.upd_open_settings)) { com.droidhost.launcher.files.AllFilesAccess.open(ctx) }
-                            }
+                }
+                fun newPageEnv(): SetupPageEnv = SetupPageEnv(
+                    s, a, host, ctx, logsRefresh, runtimeOk, pick, onPairWirelessDebugging,
+                    onEditSgdbKey = { editSgdbKey = true },
+                    onEditDownloadPrefix = { editDownloadPrefix = true },
+                    onEditDownloadProxy = { editDownloadProxy = true },
+                    onOpenSyncAdvanced = { syncAdvanced = true },
+                    onRequestDeleteSessionLog = { folder -> deleteSessionLogs = folder },
+                )
+                liveTabs.forEach { page ->
+                    val selected = page == tab
+                    key(page) {
+                        // The env identity is what Compose compares: a hidden page keeps the env
+                        // it was last shown with, so it is skipped instead of recomposed.
+                        val holder = remember(page) { SetupEnvHolder() }
+                        val live = remember(page, s, a, logsRefresh, runtimeOk) { newPageEnv() }
+                        if (selected) holder.env = live
+                        val env = holder.env ?: live
+                        Box(
+                            Modifier.fillMaxSize()
+                                .graphicsLayer { if (!selected) translationY = -100000f }
+                                .then(if (selected) Modifier else Modifier.clearAndSetSemantics {}),
+                        ) {
+                            SetupTabBody(page, env)
                         }
                     }
                 }
@@ -1198,5 +834,457 @@ private fun GradientColorRows() {
         onDismiss = { picking = 0 },
     ) { argb ->
         if (picking == 1) Themes.setGradient(ctx, argb, secondary) else Themes.setGradient(ctx, primary, argb)
+    }
+}
+
+/**
+ * Everything one settings tab needs. Identity is what Compose compares, so a hidden tab
+ * whose env did not change is skipped whole instead of being recomposed row by row.
+ */
+@Stable
+internal class SetupPageEnv(
+    val s: FrontEndState,
+    val a: FrontEndActions,
+    val host: MenuHost,
+    val ctx: Context,
+    val logsRefresh: Int,
+    val runtimeOk: Boolean,
+    val pick: (String) -> Unit,
+    val onPairWirelessDebugging: () -> Unit,
+    val onEditSgdbKey: () -> Unit,
+    val onEditDownloadPrefix: () -> Unit,
+    val onEditDownloadProxy: () -> Unit,
+    val onOpenSyncAdvanced: () -> Unit,
+    val onRequestDeleteSessionLog: (java.io.File) -> Unit,
+)
+
+internal class SetupEnvHolder {
+    var env: SetupPageEnv? = null
+}
+
+@Composable
+private fun SetupTabBody(page: String, env: SetupPageEnv) {
+    val s = env.s
+    val a = env.a
+    val host = env.host
+    val ctx = env.ctx
+    val logsRefresh = env.logsRefresh
+    val runtimeOk = env.runtimeOk
+    Column(modifier = Modifier.fillMaxSize().then(if (page == TAB_INPUT) Modifier else Modifier.verticalScroll(rememberScrollState())).padding(bottom = if (page == TAB_INPUT) LocalNavOverlayInset.current else maxOf(24.dp, LocalNavOverlayInset.current))) {
+        when (page) {
+            TAB_DISPLAY -> {
+                var safeArea by remember { mutableStateOf(SessionPrefs.safeAreaMode(ctx)) }
+                var refreshChoice by remember { mutableStateOf(SessionPrefs.refreshRateChoice(ctx)) }
+                var upscaler by remember { mutableStateOf(SessionPrefs.upscaler(ctx)) }
+                var sharpness by remember { mutableStateOf(SessionPrefs.upscaleSharpness(ctx)) }
+                var pipAuto by remember { mutableStateOf(SessionPrefs.pipAutoEnter(ctx)) }
+                var effects by remember { mutableStateOf(SessionPrefs.screenEffects(ctx)) }
+                var effectsExpanded by rememberSaveable { mutableStateOf(false) }
+                SettingsGroup(stringResource(R.string.setup_group_launcher_display)) {
+                    ChoiceRow(
+                        host, "launcher-orientation", stringResource(R.string.setup_launcher_orientation), null,
+                        com.droidhost.launcher.core.AppUiPrefs.orientationOptions.map { (value, label) -> value to stringResource(label) },
+                        s.launcherOrientation, onPick = a.onLauncherOrientation,
+                    )
+                    ToggleRow(
+                        host, "launcher-fullscreen", stringResource(R.string.setup_fullscreen),
+                        if (s.launcherFullscreen) stringResource(R.string.setup_fullscreen_on) else stringResource(R.string.setup_fullscreen_off),
+                        s.launcherFullscreen,
+                    ) { a.onLauncherFullscreen(it) }
+                    if (s.dualScreenDevice) {
+                        val dualModes = listOf(
+                            com.droidhost.launcher.input.DualScreen.MODE_AUTO to stringResource(R.string.setup_dual_screen_auto),
+                            com.droidhost.launcher.input.DualScreen.MODE_ON to stringResource(R.string.setup_dual_screen_on),
+                            com.droidhost.launcher.input.DualScreen.MODE_OFF to stringResource(R.string.setup_dual_screen_off),
+                        )
+                        ChoiceRow(
+                            host, "dual-screen", stringResource(R.string.setup_dual_screen_launcher), stringResource(R.string.setup_dual_screen_launcher_hint),
+                            dualModes, s.dualScreenMode, onPick = a.onDualScreenMode,
+                        )
+                        ChoiceRow(
+                            host, "dual-screen-sessions", stringResource(R.string.setup_dual_screen_sessions), stringResource(R.string.setup_dual_screen_sessions_hint),
+                            dualModes, s.dualScreenSessions, onPick = a.onDualScreenSessions,
+                        )
+                    }
+                }
+                SettingsGroup(stringResource(R.string.setup_group_session_display)) {
+                    ChoiceRow(
+                        host, "orientation", stringResource(R.string.setup_session_orientation), stringResource(R.string.setup_session_orientation_hint),
+                        SessionPrefs.orientationOptions.map { (value, label) -> value to stringResource(label) },
+                        s.orientation, onPick = a.onOrientation,
+                    )
+                    ChoiceRow(
+                        host, "safe-area", stringResource(R.string.safe_area_mode), stringResource(R.string.safe_area_mode_hint),
+                        SessionPrefs.safeAreaModeOptions.map { (value, label) -> value to stringResource(label) },
+                        safeArea, onPick = { mode -> safeArea = mode; SessionPrefs.setSafeAreaMode(ctx, mode) },
+                    )
+                    // Same rate list as the session toolbar: auto (0), follow the system
+                    // peak, and every rate the panel offers below that peak.
+                    val peakHz = remember(ctx) {
+                        val peak = com.droidhost.launcher.session.PerfMode.peakRefreshCap(ctx)
+                        if (peak >= 1f) peak.toInt() else 0
+                    }
+                    val refreshRates = remember(ctx) {
+                        val activity = ctx as? android.app.Activity
+                        val display = if (Build.VERSION.SDK_INT >= 30) activity?.display else activity?.windowManager?.defaultDisplay
+                        val cur = display?.mode
+                        display?.supportedModes
+                            ?.filter { cur != null && it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+                            ?.map { it.refreshRate.toInt() }?.distinct()?.sortedDescending().orEmpty()
+                    }
+                    ChoiceRow(
+                        host, "refresh-rate", stringResource(R.string.setup_refresh_rate), stringResource(R.string.setup_refresh_rate_hint),
+                        listOf(
+                            0 to stringResource(R.string.common_auto),
+                            com.droidhost.launcher.session.RefreshRatePolicy.FOLLOW_PEAK to
+                                if (peakHz > 0) stringResource(R.string.setup_refresh_rate_peak_value, peakHz)
+                                else stringResource(R.string.setup_refresh_rate_peak),
+                        ) + refreshRates.filter { peakHz <= 0 || it <= peakHz }.map { it to "$it Hz" },
+                        refreshChoice, onPick = { hz -> refreshChoice = hz; a.onRefreshRate(hz) },
+                    )
+                    ChoiceRow(
+                        host, "upscaler", stringResource(R.string.display_filter), null,
+                        SessionPrefs.upscalerChoices(ctx), upscaler,
+                        note = stringResource(R.string.display_filter_note),
+                        onPick = { mode -> upscaler = mode; SessionPrefs.setUpscaler(ctx, mode) },
+                    )
+                    if (SessionPrefs.upscalerHasSharpness(upscaler)) SliderRow(
+                        stringResource(R.string.display_sharpness), null, sharpness, 0..100, step = 5,
+                        format = { "$it%" }, modifier = Modifier.testTag("setting-upscale-sharpness"),
+                        onChange = { pct -> sharpness = pct; SessionPrefs.setUpscaleSharpness(ctx, pct) },
+                    )
+                    // 界面缩放：会话内桌面输出的缩放，与会话快捷键同源（SessionPrefs.guestUiScalePercent，设计 §4.3）。
+                    var guestUiScale by remember { mutableStateOf(SessionPrefs.guestUiScalePercent(ctx)) }
+                    ChoiceRow(
+                        host, "guest-ui-scale", stringResource(R.string.quick_ui_scale),
+                        stringResource(R.string.setup_guest_ui_scale_hint),
+                        listOf(100 to "100%", 150 to "150%", 200 to "200%"),
+                        guestUiScale,
+                        badge = stringResource(R.string.setup_tag_needs_restart),
+                        onPick = { pct -> guestUiScale = pct; SessionPrefs.setGuestUiScalePercent(ctx, pct) },
+                    )
+                    ToggleRow(host, "pip-auto", stringResource(R.string.pip_auto), null, pipAuto) { on ->
+                        pipAuto = on
+                        SessionPrefs.setPipAutoEnter(ctx, on)
+                    }
+                }
+                ScreenEffectsGroup(host, effects, upscaler,
+                    onEffects = { e -> effects = e; SessionPrefs.setScreenEffects(ctx, e) },
+                    onUpscaler = { mode -> upscaler = mode; SessionPrefs.setUpscaler(ctx, mode) },
+                    advancedExpanded = effectsExpanded, onAdvancedToggle = { effectsExpanded = !effectsExpanded }) { key -> Modifier.testTag("setting-$key") }
+                // 帧生成：写 frame_gen 的全局键，每游戏覆盖仍留在游戏上下文（设计 §4.5 / 原型⑥）。
+                var frameGen by remember { mutableStateOf(com.droidhost.launcher.gpu.FrameGen.mode(ctx)) }
+                val losslessReady = remember(ctx) { com.droidhost.launcher.gpu.Lossless.state(ctx).ready }
+                SettingsGroup(stringResource(R.string.frame_gen_title)) {
+                    ChoiceRow(
+                        host, "frame-gen", stringResource(R.string.frame_gen_title),
+                        stringResource(R.string.setup_frame_gen_global_hint),
+                        buildList {
+                            add(com.droidhost.launcher.gpu.FrameGen.ENGINE_OFF to stringResource(R.string.frame_gen_off))
+                            add(com.droidhost.launcher.gpu.FrameGen.ENGINE_DDFG to stringResource(R.string.frame_gen_ddfg, 2))
+                            if (losslessReady) add(com.droidhost.launcher.gpu.FrameGen.ENGINE_LSFG to stringResource(R.string.frame_gen_lsfg, 2))
+                        },
+                        frameGen.engine,
+                        onPick = { engine ->
+                            val mode = com.droidhost.launcher.gpu.FrameGen.Mode(engine, multiplier = frameGen.multiplier)
+                            com.droidhost.launcher.gpu.FrameGen.set(ctx, mode)
+                            frameGen = mode
+                        },
+                    )
+                }
+                ModeDefaultsGroup(host, ctx, com.droidhost.launcher.session.SessionService.MODE_DESKTOP)
+                ModeDefaultsGroup(host, ctx, com.droidhost.launcher.session.SessionService.MODE_STEAM)
+            }
+            TAB_INPUT -> {
+                // 触摸与鼠标等全局输入项已并入内嵌输入页（同一滚动列表，见 InputSettingsPage）。
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    if (s.controller != null && a.controller != null) InputSettingsPage(onBack = { env.pick(TAB_INPUT) }, embedded = true)
+                    else Note(stringResource(R.string.setup_controller_unavailable))
+                }
+                if (s.dualScreenDevice) {
+                    SettingsGroup(stringResource(R.string.setup_group_device)) {
+                        if (s.dualScreenSessions != com.droidhost.launcher.input.DualScreen.MODE_OFF) {
+                            ToggleRow(host, "dual-screen-controls", stringResource(R.string.setup_dual_screen_controls),
+                                stringResource(R.string.setup_dual_screen_controls_hint), s.dualScreenControls) { a.onDualScreenControls(it) }
+                        }
+                        ToggleRow(host, "android-text-field-keyboard", stringResource(R.string.setup_android_text_field_keyboard),
+                            null, s.androidTextFieldKeyboard) { a.onAndroidTextFieldKeyboard(it) }
+                    }
+                }
+            }
+            TAB_PERFORMANCE -> {
+                DroidHostHudSettings(host, track = { key -> Modifier.testTag("setting-$key") })
+                // fastSync / fsyncFirst / syncFallback are one atom (SessionPrefs.setSyncBackend); the
+                // pushed PerformancePage keeps its three toggles as an in-session shortcut.
+                SettingsGroup(stringResource(R.string.setup_group_sync)) {
+                    ChoiceRow(
+                        host, "sync-backend", stringResource(R.string.sync_backend_title), stringResource(R.string.sync_backend_hint),
+                        listOf(
+                            com.droidhost.launcher.session.SessionPrefs.SYNC_NTSYNC to stringResource(R.string.sync_backend_ntsync),
+                            com.droidhost.launcher.session.SessionPrefs.SYNC_FSYNC to stringResource(R.string.sync_backend_fsync),
+                            com.droidhost.launcher.session.SessionPrefs.SYNC_ESYNC to stringResource(R.string.sync_backend_esync),
+                            com.droidhost.launcher.session.SessionPrefs.SYNC_WINESERVER to stringResource(R.string.sync_backend_wineserver),
+                        ),
+                        s.syncBackend, onPick = a.onSyncBackend,
+                    )
+                }
+                SettingsGroup(stringResource(R.string.setup_group_memory)) {
+                    ChoiceRow(
+                        host, "memory-hud", stringResource(R.string.setup_memory_hud), stringResource(R.string.setup_memory_hud_hint),
+                        listOf(
+                            com.droidhost.launcher.session.SessionPrefs.MEMORY_HUD_OFF to stringResource(R.string.game_env_off),
+                            com.droidhost.launcher.session.SessionPrefs.MEMORY_HUD_SIMPLE to stringResource(R.string.setup_memory_hud_simple),
+                            com.droidhost.launcher.session.SessionPrefs.MEMORY_HUD_ADVANCED to stringResource(R.string.setup_memory_hud_advanced),
+                        ),
+                        s.memoryHud, onPick = a.onMemoryHud,
+                    )
+                }
+            }
+            TAB_APPEARANCE -> {
+                SettingsGroup(stringResource(R.string.setup_group_look)) {
+                    SettingsRow(stringResource(R.string.setup_theme), stringResource(R.string.setup_theme_hint)) {
+                        Box {
+                            ValueChip(stringResource(Themes.byId(s.theme).label), host.open == "theme") { host.open = if (host.open == "theme") null else "theme" }
+                            AnchoredMenu(host.open == "theme", onDismiss = { if (host.open == "theme") host.open = null }, title = stringResource(R.string.setup_theme)) { firstItemFocus ->
+                                Themes.all.forEachIndexed { index, theme ->
+                                    MenuItem(stringResource(theme.label), checked = s.theme == theme.id, focusRequester = if (index == 0) firstItemFocus else null) {
+                                        a.onTheme(theme.id)
+                                        host.open = null
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (s.theme == Themes.INNER_GAMER) RgbSpeedRow()
+                    if (s.theme == Themes.GRADIENT) GradientColorRows()
+                    ChoiceRow(
+                        host, "app-scale", stringResource(R.string.setup_app_scale), stringResource(R.string.setup_app_scale_hint),
+                        com.droidhost.launcher.core.AppUiPrefs.scales.map { percent ->
+                            percent to stringResource(
+                                if (percent == com.droidhost.launcher.core.AppUiPrefs.DEFAULT_SCALE) R.string.setup_app_scale_default
+                                else R.string.ctrl_percent, percent,
+                            )
+                        }, s.appScale, onPick = a.onAppScale,
+                    )
+                    SliderRow(
+                        stringResource(R.string.setup_font_scale), stringResource(R.string.setup_font_scale_hint),
+                        s.fontScale, SessionPrefs.FONT_SCALE_RANGE, step = 5, format = { "$it%" },
+                        onChange = a.onFontScale,
+                    )
+                    ChoiceRow(
+                        host, "launcher-icon", stringResource(R.string.setup_launcher_icon), null,
+                        com.droidhost.launcher.LauncherIcon.options.map { (style, label) -> style to stringResource(label) },
+                        s.launcherIcon, onPick = a.onLauncherIcon,
+                    )
+                    ToggleRow(host, "launcher-animations", stringResource(R.string.setup_animations), null,
+                        s.animationsEnabled, onChange = a.onAnimationsEnabled)
+                    ToggleRow(host, "launcher-reduce-transparency", stringResource(R.string.setup_reduce_transparency), stringResource(R.string.setup_reduce_transparency_hint),
+                        s.reduceTransparency, onChange = a.onReduceTransparency)
+                    val railContext = androidx.compose.ui.platform.LocalContext.current
+                    remember { RailLabels.load(railContext) }
+                    ToggleRow(host, "rail-labels", stringResource(R.string.setup_rail_labels), stringResource(R.string.setup_rail_labels_hint), RailLabels.shown) { RailLabels.set(railContext, it) }
+                    LanguageRow(host, s.language, a.onLanguage)
+                    if (s.soundtracksEnabled) ToggleRow(host, "soundtracks-ingame", stringResource(R.string.setup_soundtracks_ingame), stringResource(R.string.setup_soundtracks_ingame_hint), s.soundtracksIngame, onChange = a.onSoundtracksIngame)
+                }
+                // Game-art rows stay here until §4.7 decides their fate.
+                SettingsGroup(stringResource(R.string.setup_group_art)) {
+                    ToggleRow(host, "added-art", stringResource(R.string.mode_added_art), stringResource(R.string.mode_added_art_hint), s.addedGamesArt) { a.onAddedGamesArt(it) }
+                    ActionRow(
+                        stringResource(R.string.mode_sgdb_key), if (s.sgdbUserKey) stringResource(R.string.mode_sgdb_key_yours) else null,
+                        stringResource(R.string.mode_sgdb_edit), onClick = { env.onEditSgdbKey() },
+                    )
+                }
+            }
+            TAB_LAUNCHER -> {
+                var defaultTab by remember { mutableStateOf(SessionPrefs.defaultNavTab(ctx)) }
+                TabsSettingsGroup(host, s, a, defaultTab) { key ->
+                    defaultTab = key
+                    SessionPrefs.setDefaultNavTab(ctx, key)
+                }
+                // Launcher-identity prefs live here, not in System > Overview (design D-4).
+                if (s.homeScreenEnabled) {
+                    var hideHomeFromRecents by remember { mutableStateOf(com.droidhost.launcher.core.AppUiPrefs.hideHomeFromRecents(ctx)) }
+                    SettingsGroup(stringResource(R.string.setup_group_home)) {
+                        ToggleRow(
+                            host, "hide-home-from-recents", stringResource(R.string.setup_hide_home_from_recents),
+                            stringResource(R.string.setup_hide_home_from_recents_hint), hideHomeFromRecents,
+                        ) { hidden ->
+                            hideHomeFromRecents = hidden
+                            com.droidhost.launcher.core.AppUiPrefs.setHideHomeFromRecents(ctx, hidden)
+                        }
+                        ChoiceRow(
+                            host, "home-page", stringResource(R.string.setup_home_page), stringResource(R.string.setup_home_page_hint),
+                            com.droidhost.launcher.core.AppUiPrefs.homePageOptions.map { (value, label) -> value to stringResource(label) },
+                            s.homePage, onPick = a.onHomePage,
+                        )
+                    }
+                }
+                SettingsGroup(stringResource(R.string.setup_group_cache)) {
+                    ToggleRow(
+                        host, "clear-cached-apps", stringResource(R.string.setup_clear_cached),
+                        stringResource(if (s.adbPaired) R.string.setup_clear_cached_hint else R.string.setup_clear_cached_unpaired),
+                        s.clearCachedApps, enabled = s.adbPaired || s.clearCachedApps,
+                    ) { a.onClearCachedApps(it) }
+                    ChoiceRow(
+                        host, "background-app-limit", stringResource(R.string.setup_bg_limit),
+                        stringResource(if (s.adbPaired) R.string.setup_bg_limit_hint else R.string.setup_clear_cached_unpaired),
+                        listOf(
+                            com.droidhost.launcher.core.BackgroundAppLimit.OFF to stringResource(R.string.game_env_off),
+                            4 to stringResource(R.string.setup_bg_limit_4),
+                            1 to stringResource(R.string.setup_bg_limit_1),
+                            0 to stringResource(R.string.setup_bg_limit_0),
+                        ),
+                        s.backgroundAppLimit, enabled = s.adbPaired || s.backgroundAppLimit != com.droidhost.launcher.core.BackgroundAppLimit.OFF,
+                        onPick = a.onBackgroundAppLimit,
+                    )
+                    if (!s.adbPaired) ActionRow(
+                        stringResource(R.string.setup_adb_pair), stringResource(R.string.setup_adb_pair_hint),
+                        stringResource(R.string.setup_adb_pair_button), env.onPairWirelessDebugging,
+                    )
+                }
+                // 开机动画是全局项：从模式设置迁到「启动器与 Tab」（设计 §4.3 / 原型⑥屏）。
+                if (s.bootMovie != null) BootMovieGroup(
+                    ModeSettings(
+                        bootMovie = s.bootMovie,
+                        bootMovieSound = s.bootMovieSound,
+                        bootMovieImporting = s.bootMovieImporting,
+                        bootMovieProgress = s.bootMovieProgress,
+                    ),
+                    ModeSettingsActions(
+                        onResolution = {},
+                        onHdr = {},
+                        onBootMovie = a.onBootMovie,
+                        onBootMovieSound = a.onBootMovieSound,
+                        onImportBootMovie = a.onImportBootMovie,
+                        onBootMovieChanged = a.onBootMovieChanged,
+                    ),
+                    host,
+                )
+            }
+            TAB_NETWORK -> {
+                SyncPanel(host, runtimeOk) { env.onOpenSyncAdvanced() }
+                SettingsGroup(stringResource(R.string.setup_group_download)) {
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp)) { DownloadControls(s, a) }
+                    ChoiceRow(
+                        host, "download-source", stringResource(R.string.setup_download_source), null,
+                        listOf(
+                            DownloadSource.MODE_AUTO to stringResource(R.string.setup_download_source_auto),
+                            DownloadSource.MODE_DIRECT to stringResource(R.string.setup_download_source_direct),
+                            DownloadSource.MODE_MIRROR to stringResource(R.string.setup_download_source_mirror),
+                            DownloadSource.MODE_CUSTOM to stringResource(R.string.setup_download_source_custom),
+                        ),
+                        s.downloadSource, onPick = a.onDownloadSource,
+                    )
+                    if (s.downloadSource == DownloadSource.MODE_MIRROR) {
+                        ChoiceRow(
+                            host, "download-mirror", stringResource(R.string.setup_download_mirror), null,
+                            DownloadSource.MIRRORS.map { it.host to it.host },
+                            s.downloadMirror, onPick = a.onDownloadMirror,
+                        )
+                    }
+                    if (s.downloadSource == DownloadSource.MODE_CUSTOM) {
+                        ActionRow(
+                            stringResource(R.string.setup_download_prefix),
+                            s.downloadPrefix.takeIf { it.isNotEmpty() },
+                            stringResource(R.string.mode_sgdb_edit),
+                            onClick = { env.onEditDownloadPrefix() },
+                        )
+                    }
+                    ActionRow(
+                        stringResource(R.string.setup_download_proxy),
+                        s.downloadProxy.takeIf { it.isNotEmpty() },
+                        stringResource(R.string.mode_sgdb_edit),
+                        onClick = { env.onEditDownloadProxy() },
+                    )
+                }
+            }
+            TAB_GLASSES -> GlassesSetupPanel()
+            TAB_ADVANCED -> {
+                SettingsGroup(stringResource(R.string.setup_tab_diagnostics)) {
+                    ToggleRow(host, "logs", stringResource(R.string.setup_logs), stringResource(R.string.setup_logs_hint), s.logsEnabled) { a.onLogs() }
+                    ToggleRow(
+                        host, "enhanced-diagnostics", stringResource(R.string.setup_enhanced_diagnostics),
+                        stringResource(R.string.setup_enhanced_diagnostics_hint), s.enhancedDiagnosticsArmed,
+                    ) { a.onEnhancedDiagnostics() }
+                    // game-debug-logs / vacdiag / steam-gpu-drawing are game-facing rows pending §4.7.
+                    ToggleRow(
+                        host, "game-debug-logs", stringResource(R.string.setup_game_debug_logs),
+                        stringResource(if (s.gameDebugLogsNeedsRestart) R.string.setup_game_debug_logs_restart else R.string.setup_game_debug_logs_hint),
+                        s.gameDebugLogsEnabled,
+                        enabled = s.logsEnabled,
+                    ) { a.onGameDebugLogs() }
+                    ToggleRow(host, "vacdiag", stringResource(R.string.setup_vac_diag), stringResource(R.string.setup_vac_diag_hint), s.vacDiagnostics) { a.onVacDiagnostics() }
+                    ToggleRow(host, "agent-commands", stringResource(R.string.setup_agent_commands), null, s.agentCommands) { a.onAgentCommands() }
+                    if (com.droidhost.launcher.agent.AgentHost.available) {
+                        val agentContext = androidx.compose.ui.platform.LocalContext.current
+                        ToggleRow(host, "agent-pet", stringResource(R.string.setup_agent_pet), stringResource(R.string.setup_agent_pet_hint), AgentPet.enabled) {
+                            AgentPet.set(agentContext, it)
+                        }
+                        if (AgentPet.enabled && !AgentPet.allowed) ActionRow(
+                            stringResource(R.string.setup_agent_pet_float), stringResource(R.string.setup_agent_pet_float_hint),
+                            stringResource(R.string.setup_agent_pet_allow), onClick = { AgentPet.requestFloating(agentContext) },
+                        )
+                    }
+                    ToggleRow(host, "graphics-logs", stringResource(R.string.setup_graphics_logs), stringResource(R.string.setup_graphics_logs_hint), s.graphicsLogs) { a.onGraphicsLogs() }
+                    if (!s.adreno && com.droidhost.launcher.session.SessionPrefs.steamGpuCompositingAllowed()) ToggleRow(host, "steam-gpu-drawing", stringResource(R.string.setup_steam_gpu_drawing), stringResource(R.string.setup_steam_gpu_drawing_hint), s.steamGpuDrawing) { a.onSteamGpuDrawing() }
+                    ActionRow(stringResource(R.string.setup_latest_logs), stringResource(R.string.drawer_logs_hint), stringResource(R.string.drawer_share_logs), a.onShareLogs,
+                        progress = com.droidhost.launcher.session.SessionLogShare.progress)
+                    androidx.compose.material3.HorizontalDivider()
+                    Text(stringResource(R.string.setup_log_sessions), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+                    Text(stringResource(R.string.setup_log_export_hint), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp))
+                    val sessionLogs = remember(ctx, logsRefresh) { com.droidhost.launcher.session.SessionLogShare.sessions(ctx).asReversed() }
+                    if (sessionLogs.isEmpty()) {
+                        Text(stringResource(R.string.setup_log_empty), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+                    }
+                    sessionLogs.forEach { folder ->
+                        val active = folder == com.droidhost.launcher.session.SessionPaths.current()
+                        var details by remember(folder) { mutableStateOf<com.droidhost.launcher.session.SessionLogShare.Details?>(null) }
+                        LaunchedEffect(folder, logsRefresh) {
+                            details = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                com.droidhost.launcher.session.SessionLogShare.details(folder)
+                            }
+                        }
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+                            Text(folder.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            details?.let { detail ->
+                                Text(
+                                    stringResource(R.string.setup_log_size_date,
+                                        android.text.format.Formatter.formatShortFileSize(ctx, detail.sizeBytes),
+                                        "${android.text.format.DateFormat.getDateFormat(ctx).format(java.util.Date(detail.modifiedAt))} ${android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date(detail.modifiedAt))}"),
+                                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (active) Text(stringResource(R.string.setup_log_current), fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SecondaryButton(stringResource(R.string.setup_log_share), enabled = com.droidhost.launcher.session.SessionLogShare.progress == null, compact = true, modifier = Modifier.weight(1f)) { a.onShareSessionLog(folder) }
+                                SecondaryButton(stringResource(R.string.setup_log_save), enabled = com.droidhost.launcher.session.SessionLogShare.progress == null, compact = true, modifier = Modifier.weight(1f)) { a.onSaveSessionLog(folder) }
+                                SecondaryButton(stringResource(R.string.setup_log_delete), compact = true, enabled = !active, modifier = Modifier.weight(1f)) { env.onRequestDeleteSessionLog(folder) }
+                            }
+                        }
+                        androidx.compose.material3.HorizontalDivider()
+                    }
+                    ActionRow(stringResource(R.string.setup_saved_logs), stringResource(R.string.setup_saved_logs_hint, com.droidhost.launcher.session.SessionPaths.KEEP_SESSIONS), stringResource(R.string.setup_clear_logs), a.onClearLogs)
+                    ActionRow(stringResource(R.string.setup_reset_settings), stringResource(R.string.setup_reset_settings_hint),
+                        stringResource(R.string.setup_reset_settings_button), a.onResetSettings)
+                }
+                SettingsGroup(stringResource(R.string.setup_group_container)) {
+                    GameEnvironmentRow(
+                        initialScope = "",
+                        label = stringResource(R.string.setup_container_env),
+                        hint = stringResource(R.string.setup_container_env_hint),
+                        restartTag = true,
+                    )
+                    val allFilesMissing = com.droidhost.launcher.files.AllFilesAccess.missing()
+                    SettingsRow(stringResource(R.string.setup_all_files),
+                        stringResource(if (allFilesMissing) R.string.setup_all_files_hint else R.string.setup_all_files_granted)) {
+                        SecondaryButton(stringResource(R.string.upd_open_settings)) { com.droidhost.launcher.files.AllFilesAccess.open(ctx) }
+                    }
+                }
+            }
+        }
     }
 }
