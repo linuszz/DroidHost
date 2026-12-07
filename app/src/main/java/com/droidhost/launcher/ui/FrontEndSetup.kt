@@ -85,13 +85,13 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import android.os.SystemClock
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import java.util.concurrent.atomic.AtomicLong
 
 
 internal enum class CheckState { OK, WARN, BUSY }
@@ -293,20 +293,20 @@ internal fun SetupPanel(
     val runtimeOk = s.ready && !s.busy && !s.removalPending
     // Stamps the last touch and the last scroll of the settings panel. The warm-up waits for
     // the panel to go quiet, because a warm-up composes a whole page on the UI thread.
-    val lastInteraction = remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
+    val lastInteraction = remember { AtomicLong(SystemClock.uptimeMillis()) }
     val idleGuard = remember {
         Modifier
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
                         awaitPointerEvent(PointerEventPass.Initial)
-                        lastInteraction.longValue = SystemClock.uptimeMillis()
+                        lastInteraction.set(SystemClock.uptimeMillis())
                     }
                 }
             }
             .nestedScroll(object : NestedScrollConnection {
                 override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                    if (consumed.y != 0f) lastInteraction.longValue = SystemClock.uptimeMillis()
+                    if (consumed.y != 0f) lastInteraction.set(SystemClock.uptimeMillis())
                     return Offset.Zero
                 }
             })
@@ -356,12 +356,18 @@ internal fun SetupPanel(
                     if (i < 0) return@LaunchedEffect
                     val near = listOf(order[(i + 1) % order.size], order[(i + order.size - 1) % order.size])
                     val far = order.filter { it != tab && it !in near }
-                    for (n in near + far) {
-                        if (keptTabs.contains(n)) continue
-                        while (SystemClock.uptimeMillis() - lastInteraction.longValue < IDLE_BEFORE_WARM_MS) {
+                    val pending = (near + far).filter { !keptTabs.contains(it) }
+                    android.util.Log.i("SetupWarmup", "effect tab=$tab pending=${pending.size}")
+                    for (n in pending) {
+                        var waited = 0
+                        while (SystemClock.uptimeMillis() - lastInteraction.get() < IDLE_BEFORE_WARM_MS) {
                             kotlinx.coroutines.delay(120)
+                            if (++waited % 15 == 0) {
+                                android.util.Log.i("SetupWarmup", "wait $n idle=${SystemClock.uptimeMillis() - lastInteraction.get()}ms")
+                            }
                         }
                         if (!keptTabs.contains(n)) {
+                            android.util.Log.i("SetupWarmup", "warm $n idle=${SystemClock.uptimeMillis() - lastInteraction.get()}ms")
                             keptTabs.add(n)
                             kotlinx.coroutines.delay(350)
                         }
@@ -372,11 +378,12 @@ internal fun SetupPanel(
                     key(page) {
                         // One mirror and one env per tab, both created once: the env identity
                         // is what Compose compares, so a tab whose values did not change is
-                        // skipped whole. The mirror only follows the live state while the tab
-                        // is on screen, which is what keeps a hidden tab frozen.
+                        // skipped whole. Every tab follows the live state, hidden ones
+                        // included: a frozen tab would have to lay itself out again the
+                        // moment it is shown, which is what the switch cost was.
                         val live = remember(page) { SetupLiveState().also { it.sync(s, logsRefresh, runtimeOk) } }
                         val env = remember(page) { SetupPageEnv(live, actions, host, ctx, callbacks) }
-                        if (selected) SideEffect { live.sync(s, logsRefresh, runtimeOk) }
+                        SideEffect { live.sync(s, logsRefresh, runtimeOk) }
                         Box(
                             Modifier.fillMaxSize()
                                 .graphicsLayer { if (!selected) translationY = -100000f }
