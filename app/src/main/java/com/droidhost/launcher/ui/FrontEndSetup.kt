@@ -83,8 +83,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.ui.semantics.invisibleToUser
-import androidx.compose.ui.semantics.semantics
+
 import android.os.SystemClock
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -201,7 +200,6 @@ private fun ModeDefaultsGroup(host: MenuHost, ctx: android.content.Context, mode
     }
 }
 
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 internal fun SetupPanel(
     s: FrontEndState,
@@ -389,13 +387,11 @@ internal fun SetupPanel(
                         Box(
                             Modifier.fillMaxSize()
                                 .graphicsLayer { if (!selected) translationY = -100000f }
-                                // The same modifier on every tab. Dropping the clearAndSetSemantics
-                                // node on switch changes the modifier chain, and that re-lays the
-                                // whole page out again: the page was already measured, but the
-                                // chain change makes Compose measure it from scratch. Merging the
-                                // page semantics keeps the chain stable and still keeps the hidden
-                                // page out of the accessibility tree.
-                                .semantics(mergeDescendants = true) { if (!selected) invisibleToUser() },
+                                // The same modifier on every tab: it stays in the chain and only
+                                // flips whether the hidden page clears its semantics. Swapping the
+                                // modifier on switch changes the chain, and that makes Compose
+                                // measure the page from scratch even though it was measured before.
+                                .hideSemanticsWhen(!selected),
                         ) {
                             SetupTabBody(page, env)
                         }
