@@ -174,6 +174,7 @@ internal object AgentPet {
     }
 
     private fun attach(activity: Activity) {
+        TouchDiag.mark("petAttach")
         val host = activity as? AgentPetHost ?: return
         val decor = activity.window.decorView as? ViewGroup ?: return
         if (decor.findViewWithTag<View>(TAG) != null) return
@@ -245,6 +246,7 @@ private fun PetLayer(host: AgentPetHost) {
     var chatOpen by remember { mutableStateOf(false) }
     var chatShown by remember { mutableStateOf(false) }
     val shown = AgentPet.enabled && !AgentPet.floating && AgentHost.installed && (chatShown || AgentPet.agentOnScreen == 0) && !host.petBlocked
+    androidx.compose.runtime.LaunchedEffect(shown) { TouchDiag.mark("petLayer", "shown=" + shown) }
     if (!shown) return
     val context = LocalContext.current
     val motion = remember { PetMotion(context) }

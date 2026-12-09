@@ -1951,11 +1951,33 @@ class FrontEndActivity : ComponentActivity(), com.droidhost.launcher.ui.AgentPet
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        com.droidhost.launcher.ui.TouchDiag.mark("windowFocus", "hasFocus=" + hasFocus)
         if (hasFocus) {
             com.droidhost.launcher.ui.DualScreenPanel.yieldTo(taskId, false)
             applyLauncherFullscreen()
             applyPeakRefresh()
         }
+    }
+
+    /**
+     * Takes the input focus back when another window took it while the front end was in the
+     * background. Hiding the system bars again makes the system pull the shade down, and the
+     * request on the content view gives this window the focus back.
+     */
+    private fun reclaimInputFocus() {
+        runCatching {
+            androidx.core.view.WindowInsetsControllerCompat(window, window.decorView).apply {
+                hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        }.onFailure { com.droidhost.launcher.ui.TouchDiag.log("reclaim bars failed: ${it.message}") }
+        runCatching { applyLauncherFullscreen() }
+            .onFailure { com.droidhost.launcher.ui.TouchDiag.log("reclaim fullscreen failed: ${it.message}") }
+        runCatching {
+            window.decorView.requestFocus()
+            com.droidhost.launcher.ui.TouchDiag.mark("reclaimRequested", "focus=" + hasWindowFocus())
+        }.onFailure { com.droidhost.launcher.ui.TouchDiag.log("reclaim focus failed: ${it.message}") }
+        com.droidhost.launcher.ui.TouchDiag.probe(this, "reclaim")
     }
 
     private fun applyLauncherFullscreen() {
@@ -2050,6 +2072,16 @@ class FrontEndActivity : ComponentActivity(), com.droidhost.launcher.ui.AgentPet
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
         val active = event.actionMasked == android.view.MotionEvent.ACTION_DOWN ||
             event.actionMasked == android.view.MotionEvent.ACTION_MOVE
+        if (com.droidhost.launcher.ui.TouchDiag.on() &&
+            (event.actionMasked == android.view.MotionEvent.ACTION_DOWN ||
+                event.actionMasked == android.view.MotionEvent.ACTION_UP)) {
+            com.droidhost.launcher.ui.TouchDiag.mark(
+                "touch",
+                "action=" + event.actionMasked + " x=" + event.x + " y=" + event.y +
+                    " focus=" + hasWindowFocus() + " shown=" + window.decorView.isShown +
+                    " attached=" + window.decorView.isAttachedToWindow,
+            )
+        }
         peakVote?.setTouching(active)
         return super.dispatchTouchEvent(event)
     }
@@ -2093,6 +2125,7 @@ class FrontEndActivity : ComponentActivity(), com.droidhost.launcher.ui.AgentPet
     }
 
     override fun onPause() {
+        com.droidhost.launcher.ui.TouchDiag.mark("onPause")
         peakVote?.stop()
         compatLaunchVisible = false
         if (android.os.Build.VERSION.SDK_INT >= 29) com.droidhost.launcher.ui.DualScreenPanel.ownerPaused(taskId, true)
@@ -2101,6 +2134,24 @@ class FrontEndActivity : ComponentActivity(), com.droidhost.launcher.ui.AgentPet
 
     override fun onResume() {
         super.onResume()
+        com.droidhost.launcher.ui.TouchDiag.refresh(this)
+        com.droidhost.launcher.ui.TouchDiag.mark("onResume")
+        // A window that is resumed and visible but holds no input focus has lost the touch
+        // stream to another window (the notification shade on some ROMs). Sample the focus
+        // after the resume settles so the log says which side kept it.
+        com.droidhost.launcher.ui.TouchDiag.probe(this, "resume")
+        ui.postDelayed({
+            if (isFinishing || isDestroyed) return@postDelayed
+            // A resumed and visible window that holds no input focus has lost the touch
+            // stream to another window. On some ROMs that is the notification shade, which
+            // covers the whole screen and eats every touch.
+            if (!hasWindowFocus() && window.decorView.isShown) {
+                com.droidhost.launcher.ui.TouchDiag.mark("focusLostAfterResume")
+                if (com.droidhost.launcher.ui.TouchDiag.resumeFixOn(this)) {
+                    reclaimInputFocus()
+                }
+            }
+        }, 700)
         applyPeakRefresh()
         if (!homeChoiceOpen) {
             HomeApp.releaseUnusedHomeEntry(this)
@@ -2230,6 +2281,7 @@ class FrontEndActivity : ComponentActivity(), com.droidhost.launcher.ui.AgentPet
     }
 
     override fun onStop() {
+        com.droidhost.launcher.ui.TouchDiag.mark("onStop")
         if (!homeChoiceOpen) HomeApp.releaseUnusedHomeEntry(this)
         unregisterReceiver(wifiLocationReceiver)
         unregisterReceiver(dateReceiver)

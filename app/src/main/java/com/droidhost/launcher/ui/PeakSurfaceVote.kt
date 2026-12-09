@@ -78,6 +78,9 @@ class PeakSurfaceVote(activity: Activity) : SurfaceView(activity), SurfaceHolder
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (com.droidhost.launcher.ui.TouchDiag.on() && event.actionMasked == MotionEvent.ACTION_DOWN) {
+            com.droidhost.launcher.ui.TouchDiag.mark("voteSurfaceTouch", "x=" + event.x + " y=" + event.y)
+        }
         setTouching(event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_MOVE)
         return false
     }
@@ -158,6 +161,7 @@ class PeakSurfaceVote(activity: Activity) : SurfaceView(activity), SurfaceHolder
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
+        com.droidhost.launcher.ui.TouchDiag.mark("voteSurfaceCreated")
         ready = true
         runCatching {
             holder.surface.lockCanvas(null)?.let {
@@ -176,11 +180,13 @@ class PeakSurfaceVote(activity: Activity) : SurfaceView(activity), SurfaceHolder
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        com.droidhost.launcher.ui.TouchDiag.mark("voteSurfaceChanged", "format=$format size=${width}x$height")
         vote()
         syncFrames()
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
+        com.droidhost.launcher.ui.TouchDiag.mark("voteSurfaceDestroyed")
         ready = false
         handler.removeCallbacks(frameTick)
     }

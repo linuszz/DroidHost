@@ -648,6 +648,7 @@ private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Com
     val railSelectionNow = androidx.compose.runtime.rememberUpdatedState(railSelection)
     var railPicks by remember { mutableStateOf(0) }
     val showRailPage: (String, Boolean) -> Unit = { key, focusContent ->
+        TouchDiag.mark("showRailPage", "key=" + key)
         if (key == "components") a.onComponents(focusContent)
         else {
             if (s.pageKey != null) a.onPageBack()
@@ -670,6 +671,7 @@ private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Com
         if (key != railSelection) showRailPage(key, false)
     }
     val onRailSelect: (String) -> Unit = { key ->
+        TouchDiag.mark("railSelect", "key=" + key)
         showRailPage(key, true)
         railPicks++
     }
