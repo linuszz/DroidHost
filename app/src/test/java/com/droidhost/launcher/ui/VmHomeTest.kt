@@ -94,15 +94,19 @@ class VmHomeTest {
         assertTrue(compose.onAllNodesWithContentDescription(distro.name).fetchSemanticsNodes().size == 2)
     }
 
-    @Test fun thePickerListsEverySystemAndGatesTheOnesWithoutAnEngine() {
+    @Test fun thePickerListsOnlyTheSystemsWithAnEngine() {
         render(state(desktopInstalled = false, desktopPresent = false))
         compose.onNodeWithContentDescription(ctx.getString(R.string.vm_new)).performClick()
         compose.mainClock.advanceTimeBy(2_000)
         compose.onNodeWithText(ctx.getString(R.string.vm_pick_title)).assertIsDisplayed()
         // The list scrolls, so the lower rows are composed without being on screen.
-        for (d in VmCatalog.distros) if (!d.engine) compose.onNodeWithText(d.name).assertExists()
+        for (d in VmCatalog.distros) {
+            if (d.engine) compose.onNodeWithText(d.name).assertExists()
+            else compose.onNodeWithText(d.name).assertDoesNotExist()
+        }
         val gated = compose.onAllNodesWithText(ctx.getString(R.string.vm_needs_engine)).fetchSemanticsNodes().size
-        assertTrue("gated=$gated", gated == VmCatalog.distros.count { !it.engine })
+        assertTrue("gated=$gated", gated == 0)
+        compose.onNodeWithText(ctx.getString(R.string.vm_source_import)).assertExists()
     }
 
     private fun render(s: FrontEndState) {

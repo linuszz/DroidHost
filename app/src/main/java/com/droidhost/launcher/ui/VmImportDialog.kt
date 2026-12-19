@@ -95,7 +95,7 @@ internal fun VmSourceDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 10.dp),
                 )
                 for (family in VmFamily.values()) {
-                    val list = VmCatalog.distros.filter { it.family == family }
+                    val list = VmCatalog.distros.filter { it.family == family && it.engine }
                     if (list.isEmpty()) continue
                     Text(
                         stringResource(family.labelRes).uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold,
