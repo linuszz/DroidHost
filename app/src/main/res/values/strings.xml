@@ -1667,6 +1667,9 @@
     <string name="system_about_license">License</string>
     <string name="system_about_license_text">DroidHost is free software licensed under the GNU General Public License v3.0 (GPL-3.0).</string>
     <string name="system_about_upstream">Built on DroidDeck. Thanks to the DroidDeck project and its contributors.</string>
+    <string name="system_about_github">Star DroidHost on GitHub</string>
+    <string name="system_about_github_hint">github.com/linuszz/DroidHost</string>
+    <string name="system_about_star">Star</string>
     <string name="roms_text">Shows up as /root/ROMs in each session. Internal storage is at /root/Storage.</string>
     <string name="roms_none">No folder chosen</string>
     <string name="roms_applies">Applies next session. SD cards work.</string>

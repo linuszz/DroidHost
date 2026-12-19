@@ -43,6 +43,7 @@ private const val SYSTEM_COMPONENTS_TAB = 1
 private const val SYSTEM_STORAGE_TAB = 2
 private const val SYSTEM_UPDATES_TAB = 3
 private const val SYSTEM_ABOUT_TAB = 4
+private const val SYSTEM_ABOUT_GITHUB_URL = "https://github.com/linuszz/DroidHost"
 
 @Composable
 internal fun SystemPage(s: FrontEndState, a: FrontEndActions, modifier: Modifier) {
@@ -246,6 +247,7 @@ internal fun SystemPage(s: FrontEndState, a: FrontEndActions, modifier: Modifier
 private fun SystemAbout(s: FrontEndState, a: FrontEndActions) {
     val colors = MaterialTheme.colorScheme
     val me = remember { AppUpdates.installed() }
+    val ctx = LocalContext.current
     SettingsGroup(stringResource(R.string.system_tab_about)) {
         SettingsRow(stringResource(R.string.system_about_version), null) {
             Text(stringResource(R.string.system_about_version_value, me.version, me.versionCode), fontSize = 14.sp, color = colors.onSurfaceVariant)
@@ -257,6 +259,11 @@ private fun SystemAbout(s: FrontEndState, a: FrontEndActions) {
             stringResource(R.string.setup_latest_logs), stringResource(R.string.drawer_logs_hint),
             stringResource(R.string.drawer_share_logs), a.onShareLogs,
             progress = SessionLogShare.progress,
+        )
+        ActionRow(
+            stringResource(R.string.system_about_github), stringResource(R.string.system_about_github_hint),
+            stringResource(R.string.system_about_star),
+            onClick = { openUrl(ctx, SYSTEM_ABOUT_GITHUB_URL) },
         )
     }
     SettingsGroup(stringResource(R.string.system_about_license)) {
