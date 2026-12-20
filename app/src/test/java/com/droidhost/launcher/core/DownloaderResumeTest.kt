@@ -27,6 +27,7 @@ class DownloaderResumeTest {
     @Volatile private var misbehave = false
     @Volatile private var etag: String? = "\"v1\""
     @Volatile private var corrupt = false
+    @Volatile private var cutFull = true
     @Volatile private var holdAfterFirstChunk = false
     private var bodyStarted = CountDownLatch(1)
     private var continueBody = CountDownLatch(1)
@@ -79,7 +80,7 @@ class DownloaderResumeTest {
             }
         } else if (from == null) {
             out.write("HTTP/1.1 200 OK\r\n${validator}Content-Length: ${data.size}\r\nConnection: close\r\n\r\n".toByteArray())
-            out.write(content, 0, cutAt)
+            if (cutFull) out.write(content, 0, cutAt) else out.write(content)
             out.flush()
         } else {
             val rest = data.size - from
@@ -140,16 +141,32 @@ class DownloaderResumeTest {
         assertEquals(listOf<String?>(null, null), requests.toList())
     }
 
-    @Test fun switchingCandidateDoesNotAppendToDifferentSource() {
+    @Test fun switchingSourceContinuesWhenTheValidatorMatches() {
         val first = "http://127.0.0.1:${server.localPort}/first"
         val second = "http://127.0.0.1:${server.localPort}/second"
         val target = File(dir, "runtime.tar.zst")
         val sha256 = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it.toInt() and 0xff) }
         assertFalse(Downloader.downloadFile(first, target, true, sha256, null))
-        misbehave = true
+        val kept = target.length()
+        assertTrue(kept in 1 until data.size)
         assertTrue(Downloader.downloadFile(second, target, true, sha256, null))
         assertArrayEquals(data, target.readBytes())
-        assertEquals(listOf<String?>(null, null), requests.toList())
+        // The small-file range probe, the cut-off first transfer, then a range continue on the second source.
+        assertEquals(listOf<String?>("bytes=0-0", null, "bytes=$kept-"), requests.toList())
+    }
+
+    @Test fun changedValidatorOnAnotherSourceRestartsFromZero() {
+        val first = "http://127.0.0.1:${server.localPort}/first"
+        val second = "http://127.0.0.1:${server.localPort}/second"
+        val target = File(dir, "runtime.tar.zst")
+        val sha256 = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        assertFalse(Downloader.downloadFile(first, target, true, sha256, null))
+        val kept = target.length()
+        etag = "\"v2\""
+        cutFull = false
+        assertTrue(Downloader.downloadFile(second, target, true, sha256, null))
+        assertArrayEquals(data, target.readBytes())
+        assertEquals(listOf<String?>("bytes=0-0", null, "bytes=$kept-", null), requests.toList())
     }
 
     @Test fun corruptCandidateFallsBackAfterChecksumMismatch() {
@@ -161,7 +178,7 @@ class DownloaderResumeTest {
         corrupt = true
         assertTrue(Downloader.downloadCandidates(first, listOf(first, second), target, true, sha256, null))
         assertArrayEquals(data, target.readBytes())
-        assertEquals(listOf<String?>(null, null), requests.toList())
+        assertEquals(listOf<String?>("bytes=0-0", null, null), requests.toList())
     }
 
     @Test fun executableMetadataIsAlwaysDirect() {
