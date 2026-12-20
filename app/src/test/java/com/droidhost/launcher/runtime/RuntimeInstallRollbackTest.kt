@@ -61,20 +61,27 @@ class RuntimeInstallRollbackTest {
         return context
     }
 
-    private fun serveOnce(server: ServerSocket, head: String, body: ByteArray = ByteArray(0)) = Thread {
-        runCatching {
-            server.accept().use { socket ->
-                socket.soTimeout = 5000
-                val input = socket.getInputStream().bufferedReader(Charsets.ISO_8859_1)
-                while (true) {
-                    val line = input.readLine() ?: break
-                    if (line.isEmpty()) break
+    // Serves every request until the test closes the server: a verified download probes with a
+    // range request before its GET.
+    private fun serve(server: ServerSocket, head: String, body: ByteArray = ByteArray(0)) = Thread {
+        while (!server.isClosed) {
+            val socket = try { server.accept() } catch (_: Exception) { break }
+            Thread {
+                runCatching {
+                    socket.use { s ->
+                        s.soTimeout = 5000
+                        val input = s.getInputStream().bufferedReader(Charsets.ISO_8859_1)
+                        while (true) {
+                            val line = input.readLine() ?: break
+                            if (line.isEmpty()) break
+                        }
+                        val out = s.getOutputStream()
+                        out.write(("$head\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n").toByteArray())
+                        out.write(body)
+                        out.flush()
+                    }
                 }
-                val out = socket.getOutputStream()
-                out.write(("$head\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n").toByteArray())
-                out.write(body)
-                out.flush()
-            }
+            }.apply { isDaemon = true; start() }
         }
     }.apply { isDaemon = true; start() }
 
@@ -110,7 +117,7 @@ class RuntimeInstallRollbackTest {
             } else failRollback && path == File(old, "root/rollback-block").toPath()
         }
         val server = ServerSocket(0)
-        val thread = serveOnce(server, "HTTP/1.1 200 OK", payload)
+        val thread = serve(server, "HTTP/1.1 200 OK", payload)
         try {
             val release = LinuxRuntimeInstaller.Release("synthetic", "http://127.0.0.1:${server.localPort}/runtime.tar.zst", digest, payload.size.toLong())
             val result = LinuxRuntimeInstaller.install(context, release, null)
@@ -148,7 +155,7 @@ class RuntimeInstallRollbackTest {
 
     private fun failedInstall(context: Context, head: String): String? {
         val server = ServerSocket(0)
-        val thread = serveOnce(server, head)
+        val thread = serve(server, head)
         try {
             val release = LinuxRuntimeInstaller.Release("synthetic", "http://127.0.0.1:${server.localPort}/runtime.tar.zst", "a".repeat(64), 1L)
             assertFalse(LinuxRuntimeInstaller.install(context, release, null))
@@ -177,12 +184,17 @@ class RuntimeInstallRollbackTest {
         val accepted = java.util.concurrent.CountDownLatch(1)
         val release = java.util.concurrent.CountDownLatch(1)
         val stall = Thread {
-            runCatching {
-                server.accept().use { socket ->
-                    accepted.countDown()
-                    release.await()
-                    socket.getOutputStream().write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
-                }
+            while (!server.isClosed) {
+                val socket = try { server.accept() } catch (_: Exception) { break }
+                Thread {
+                    runCatching {
+                        socket.use { s ->
+                            accepted.countDown()
+                            release.await()
+                            s.getOutputStream().write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+                        }
+                    }
+                }.apply { isDaemon = true; start() }
             }
         }.apply { isDaemon = true; start() }
         var secondReason: String? = null
@@ -243,12 +255,17 @@ class RuntimeInstallRollbackTest {
         val joinedDone = java.util.concurrent.CountDownLatch(1)
         val readNow = java.util.concurrent.CountDownLatch(1)
         val stall = Thread {
-            runCatching {
-                server.accept().use { socket ->
-                    accepted.countDown()
-                    answer.await()
-                    socket.getOutputStream().write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
-                }
+            while (!server.isClosed) {
+                val socket = try { server.accept() } catch (_: Exception) { break }
+                Thread {
+                    runCatching {
+                        socket.use { s ->
+                            accepted.countDown()
+                            answer.await()
+                            s.getOutputStream().write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+                        }
+                    }
+                }.apply { isDaemon = true; start() }
             }
         }.apply { isDaemon = true; start() }
         val release = LinuxRuntimeInstaller.Release("synthetic", "http://127.0.0.1:${server.localPort}/runtime.tar.zst", "a".repeat(64), 1L)
@@ -287,12 +304,17 @@ class RuntimeInstallRollbackTest {
         val accepted = java.util.concurrent.CountDownLatch(1)
         val answer = java.util.concurrent.CountDownLatch(1)
         val stall = Thread {
-            runCatching {
-                server.accept().use { socket ->
-                    accepted.countDown()
-                    answer.await()
-                    socket.getOutputStream().write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
-                }
+            while (!server.isClosed) {
+                val socket = try { server.accept() } catch (_: Exception) { break }
+                Thread {
+                    runCatching {
+                        socket.use { s ->
+                            accepted.countDown()
+                            answer.await()
+                            s.getOutputStream().write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+                        }
+                    }
+                }.apply { isDaemon = true; start() }
             }
         }.apply { isDaemon = true; start() }
         val release = LinuxRuntimeInstaller.Release("synthetic", "http://127.0.0.1:${server.localPort}/runtime.tar.zst", "a".repeat(64), 1L)
@@ -336,7 +358,7 @@ class RuntimeInstallRollbackTest {
     @Test fun aFinishedInstallKeepsNoReferenceToItsListener() {
         val context = packedContext()
         val server = ServerSocket(0)
-        val thread = serveOnce(server, "HTTP/1.1 403 Forbidden")
+        val thread = serve(server, "HTTP/1.1 403 Forbidden")
         try {
             val release = LinuxRuntimeInstaller.Release("synthetic", "http://127.0.0.1:${server.localPort}/runtime.tar.zst", "a".repeat(64), 1L)
             assertFalse(LinuxRuntimeInstaller.install(context, release) { _, _ -> })
