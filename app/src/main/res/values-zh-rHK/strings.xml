@@ -935,7 +935,7 @@
     <string name="quick_mouse_mode">鼠標模式</string>
     <string name="quick_ui_scale">界面縮放</string>
     <string name="setup_session_orientation">會話方向</string>
-    <string name="setup_session_orientation_hint">套用至 Steam、遊戲、桌面和控制器編輯器。解像度預設會隨會話旋轉；自訂的寬度和高度則維持輸入值。</string>
+    <string name="setup_session_orientation_hint">套用至虛擬機的會話。解像度預設會隨會話旋轉；自訂的寬度和高度則維持輸入值。</string>
     <string name="setup_orientation_auto">自動橫向</string>
     <string name="setup_orientation_landscape">橫向</string>
     <string name="setup_orientation_reverse">反向橫向</string>
