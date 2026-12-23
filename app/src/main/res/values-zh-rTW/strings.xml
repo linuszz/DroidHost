@@ -2552,12 +2552,6 @@
     <string name="stores_sort">排序</string>
     <string name="setup_rail_labels">側邊欄標籤</string>
     <string name="setup_rail_labels_hint">在側邊欄圖示下方顯示名稱。關閉可讓側邊欄更窄。</string>
-    <string name="setup_agent_pet">助理寵物</string>
-    <string name="setup_agent_pet_hint">DeeDee 會浮動顯示在啟動器與遊戲上方，並顯示助理目前正在做的事。</string>
-    <string name="setup_agent_pet_float">顯示在其他應用程式上層</string>
-    <string name="setup_agent_pet_float_hint">讓 DeeDee 浮動顯示在所有應用程式上方，並在該處開啟與 DeeDee 的聊天視窗</string>
-    <string name="setup_agent_pet_allow">允許</string>
-    <string name="agent_pet_open">與 DeeDee 聊天</string>
     <string name="library_display">顯示</string>
     <string name="library_display_larger">較大的卡片</string>
     <string name="library_display_smaller">較小的卡片</string>

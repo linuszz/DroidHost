@@ -2681,12 +2681,6 @@
     <string name="stores_sort">ترتيب</string>
     <string name="setup_rail_labels">تسميات الشريط الجانبي</string>
     <string name="setup_rail_labels_hint">إظهار الأسماء أسفل رموز الشريط الجانبي. أوقفه للحصول على شريط جانبي أنحف.</string>
-    <string name="setup_agent_pet">رفيق الوكيل</string>
-    <string name="setup_agent_pet_hint">يظهر DeeDee فوق المشغل والألعاب ويعرض ما يفعله الوكيل.</string>
-    <string name="setup_agent_pet_float">فوق التطبيقات الأخرى</string>
-    <string name="setup_agent_pet_float_hint">اسمح لـ DeeDee بالظهور فوق كل التطبيقات وفتح المحادثة هناك</string>
-    <string name="setup_agent_pet_allow">السماح</string>
-    <string name="agent_pet_open">الدردشة مع DeeDee</string>
     <string name="library_display">العرض</string>
     <string name="library_display_larger">بطاقات أكبر</string>
     <string name="library_display_smaller">بطاقات أصغر</string>

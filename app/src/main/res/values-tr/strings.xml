@@ -2569,12 +2569,6 @@
     <string name="stores_sort">Sırala</string>
     <string name="setup_rail_labels">Kenar çubuğu etiketleri</string>
     <string name="setup_rail_labels_hint">Kenar çubuğu simgelerinin altında adları gösterir. Daha ince bir kenar çubuğu için kapatın.</string>
-    <string name="setup_agent_pet">Ajan evcil hayvanı</string>
-    <string name="setup_agent_pet_hint">DeeDee başlatıcının ve oyunların üzerinde görünür; ajanın ne yaptığını gösterir.</string>
-    <string name="setup_agent_pet_float">Diğer uygulamaların üzerinde</string>
-    <string name="setup_agent_pet_float_hint">DeeDee\'nin her uygulamanın üzerinde görünmesine ve sohbetini orada açmasına izin ver</string>
-    <string name="setup_agent_pet_allow">İzin ver</string>
-    <string name="agent_pet_open">DeeDee ile sohbet et</string>
     <string name="library_display">Görünüm</string>
     <string name="library_display_larger">Daha büyük kartlar</string>
     <string name="library_display_smaller">Daha küçük kartlar</string>

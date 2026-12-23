@@ -9,7 +9,6 @@ import android.content.Context
 import android.content.Intent
 import com.droidhost.launcher.FrontEndActivity
 import com.droidhost.launcher.R
-import com.droidhost.launcher.ui.AgentPet
 
 /** Tells the user a turn has ended when nothing on screen already does. */
 internal object AgentNotice {
@@ -19,7 +18,7 @@ internal object AgentNotice {
     enum class Kind { DONE, FAILED, QUESTION }
 
     fun post(context: Context, kind: Kind, text: String) {
-        if (onScreen(context)) return
+        if (onScreen()) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, context.getString(R.string.agent_done_channel), NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(context, 2,
@@ -49,10 +48,9 @@ internal object AgentNotice {
         context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
     }
 
-    /** The chat in a DroidHost window in front, or the pet, which shows the reply in its own bubble. */
-    private fun onScreen(context: Context): Boolean {
-        if (AgentPet.floating) return true
+    /** The chat in a DroidHost window in front. */
+    private fun onScreen(): Boolean {
         val state = ActivityManager.RunningAppProcessInfo().also { ActivityManager.getMyMemoryState(it) }
-        return AgentPet.agentOnScreen > 0 && state.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+        return AgentHost.agentOnScreen > 0 && state.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
     }
 }

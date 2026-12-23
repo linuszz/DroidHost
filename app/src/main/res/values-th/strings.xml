@@ -2552,12 +2552,6 @@
     <string name="stores_sort">จัดเรียง</string>
     <string name="setup_rail_labels">ป้ายแถบด้านข้าง</string>
     <string name="setup_rail_labels_hint">แสดงชื่อใต้ไอคอนในแถบด้านข้าง ปิดเพื่อให้แถบด้านข้างแคบลง</string>
-    <string name="setup_agent_pet">สัตว์เลี้ยงเอเจนต์</string>
-    <string name="setup_agent_pet_hint">DeeDee ลอยเหนือแอปหน้าจอหลักและเกม พร้อมแสดงสิ่งที่เอเจนต์กำลังทำอยู่</string>
-    <string name="setup_agent_pet_float">เหนือแอปอื่น</string>
-    <string name="setup_agent_pet_float_hint">ให้ DeeDee ลอยเหนือทุกแอปและเปิดแชทได้จากตรงนั้น</string>
-    <string name="setup_agent_pet_allow">อนุญาต</string>
-    <string name="agent_pet_open">แชทกับ DeeDee</string>
     <string name="library_display">การแสดงผล</string>
     <string name="library_display_larger">การ์ดใหญ่ขึ้น</string>
     <string name="library_display_smaller">การ์ดเล็กลง</string>

@@ -2577,12 +2577,6 @@
     <string name="stores_sort">Rendezés</string>
     <string name="setup_rail_labels">Oldalsáv-feliratok</string>
     <string name="setup_rail_labels_hint">Nevek megjelenítése az oldalsáv ikonjai alatt. Kapcsolja ki a keskenyebb oldalsávhoz.</string>
-    <string name="setup_agent_pet">Az ügynök kisállata</string>
-    <string name="setup_agent_pet_hint">A DeeDee az indító és a játékok felett lebeg, és megmutatja, mit csinál az ügynök.</string>
-    <string name="setup_agent_pet_float">Más alkalmazások felett</string>
-    <string name="setup_agent_pet_float_hint">Engedd, hogy DeeDee minden alkalmazás felett lebegjen és ott nyissa meg a csevegést</string>
-    <string name="setup_agent_pet_allow">Engedélyezés</string>
-    <string name="agent_pet_open">Csevegés DeeDee-vel</string>
     <string name="library_display">Megjelenítés</string>
     <string name="library_display_larger">Nagyobb kártyák</string>
     <string name="library_display_smaller">Kisebb kártyák</string>

@@ -2594,12 +2594,6 @@
     <string name="stores_sort">Ordina</string>
     <string name="setup_rail_labels">Etichette della barra laterale</string>
     <string name="setup_rail_labels_hint">Mostra i nomi sotto le icone della barra laterale. Disattivalo per una barra laterale più sottile.</string>
-    <string name="setup_agent_pet">Mascotte dell\'agente</string>
-    <string name="setup_agent_pet_hint">DeeDee appare sopra il launcher e i giochi, mostrando cosa sta facendo l\'agente.</string>
-    <string name="setup_agent_pet_float">Sopra altre app</string>
-    <string name="setup_agent_pet_float_hint">Consenti a DeeDee di apparire sopra tutte le app e di aprire lì la sua chat</string>
-    <string name="setup_agent_pet_allow">Consenti</string>
-    <string name="agent_pet_open">Apri la chat con DeeDee</string>
     <string name="library_display">Visualizzazione</string>
     <string name="library_display_larger">Schede più grandi</string>
     <string name="library_display_smaller">Schede più piccole</string>

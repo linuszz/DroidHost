@@ -2577,12 +2577,6 @@
     <string name="stores_sort">क्रमबद्ध करें</string>
     <string name="setup_rail_labels">साइडबार लेबल</string>
     <string name="setup_rail_labels_hint">साइडबार आइकन के नीचे नाम दिखाएं। पतले साइडबार के लिए बंद करें।</string>
-    <string name="setup_agent_pet">एजेंट पेट</string>
-    <string name="setup_agent_pet_hint">DeeDee लॉन्चर और गेम्स पर दिखाई देता है और बताता है कि एजेंट क्या कर रहा है।</string>
-    <string name="setup_agent_pet_float">अन्य ऐप्स के ऊपर दिखाएँ</string>
-    <string name="setup_agent_pet_float_hint">DeeDee को हर ऐप के ऊपर दिखने दें और वहीं इसकी चैट खोलें</string>
-    <string name="setup_agent_pet_allow">अनुमति दें</string>
-    <string name="agent_pet_open">DeeDee के साथ चैट करें</string>
     <string name="library_display">डिस्प्ले</string>
     <string name="library_display_larger">बड़े कार्ड</string>
     <string name="library_display_smaller">छोटे कार्ड</string>

@@ -2595,12 +2595,6 @@
     <string name="stores_sort">Ordenar</string>
     <string name="setup_rail_labels">Rótulos da barra lateral</string>
     <string name="setup_rail_labels_hint">Mostra os nomes sob os ícones da barra lateral. Desative para uma barra lateral mais estreita.</string>
-    <string name="setup_agent_pet">Mascote do agente</string>
-    <string name="setup_agent_pet_hint">DeeDee flutua sobre o launcher e os jogos e mostra o que o agente está fazendo.</string>
-    <string name="setup_agent_pet_float">Sobre outros apps</string>
-    <string name="setup_agent_pet_float_hint">Permita que DeeDee flutue sobre todos os apps e abra o chat dela ali</string>
-    <string name="setup_agent_pet_allow">Permitir</string>
-    <string name="agent_pet_open">Conversar com DeeDee</string>
     <string name="library_display">Exibição</string>
     <string name="library_display_larger">Cards maiores</string>
     <string name="library_display_smaller">Cards menores</string>

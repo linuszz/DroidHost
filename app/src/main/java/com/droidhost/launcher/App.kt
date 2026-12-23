@@ -48,7 +48,6 @@ class App : Application() {
         com.droidhost.launcher.agent.AgentHost.refresh(this)
         com.droidhost.launcher.agent.AgentTab.load(this)
         com.droidhost.launcher.ui.NavTabs.load(this)
-        com.droidhost.launcher.ui.AgentPet.install(this)
         if (com.droidhost.launcher.agent.AgentTab.visible) com.droidhost.launcher.lab.LabNotice.openOnInstall = "agent"
         com.droidhost.launcher.lab.LabNotice.started(this)
         com.droidhost.launcher.core.SteamIntegration.syncShortcutsListing(this)

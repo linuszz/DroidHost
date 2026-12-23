@@ -2629,12 +2629,6 @@
     <string name="stores_sort">Сортировка</string>
     <string name="setup_rail_labels">Подписи боковой панели</string>
     <string name="setup_rail_labels_hint">Показывать названия под значками боковой панели. Отключите, чтобы сделать панель уже.</string>
-    <string name="setup_agent_pet">Питомец агента</string>
-    <string name="setup_agent_pet_hint">DeeDee отображается поверх лаунчера и игр и показывает, что делает агент.</string>
-    <string name="setup_agent_pet_float">Поверх других приложений</string>
-    <string name="setup_agent_pet_float_hint">Разрешить DeeDee отображаться поверх всех приложений и открывать там чат с DeeDee</string>
-    <string name="setup_agent_pet_allow">Разрешить</string>
-    <string name="agent_pet_open">Чат с DeeDee</string>
     <string name="library_display">Вид</string>
     <string name="library_display_larger">Крупные карточки</string>
     <string name="library_display_smaller">Мелкие карточки</string>

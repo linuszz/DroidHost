@@ -84,7 +84,7 @@ import com.droidhost.launcher.session.SteamLibraries
 import com.droidhost.launcher.input.SecondScreenDisplay
 import com.droidhost.launcher.input.SecondScreenDisplays
 
-class FrontEndActivity : ComponentActivity(), com.droidhost.launcher.ui.AgentPetHost {
+class FrontEndActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: android.content.Context) {
         super.attachBaseContext(newBase)
         com.droidhost.launcher.core.AppLanguage.applyTo(this, newBase)
@@ -1883,8 +1883,6 @@ class FrontEndActivity : ComponentActivity(), com.droidhost.launcher.ui.AgentPet
         }, "finish-abandoned").start()
     }
 
-    override val petBlocked: Boolean get() = false
-
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -2090,7 +2088,6 @@ class FrontEndActivity : ComponentActivity(), com.droidhost.launcher.ui.AgentPet
         // A gamepad or keyboard produces no touch events, so it would never wake the
         // producer vote and the panel would stay at the OEM's 60 Hz cap.
         peakVote?.setTouching(event.action == KeyEvent.ACTION_DOWN)
-        if (com.droidhost.launcher.ui.AgentPet.handleBack(this, event)) return true
         if (compatLaunch != null) {
             if (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_BUTTON_B) {
                 if (event.action == KeyEvent.ACTION_UP) cancelCompatLaunch()

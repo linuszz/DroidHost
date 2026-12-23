@@ -2577,12 +2577,6 @@
     <string name="stores_sort">Sortera</string>
     <string name="setup_rail_labels">Sidofältets etiketter</string>
     <string name="setup_rail_labels_hint">Visa namn under ikonerna i sidofältet. Stäng av för ett smalare sidofält.</string>
-    <string name="setup_agent_pet">Agentens husdjur</string>
-    <string name="setup_agent_pet_hint">DeeDee svävar över startprogrammet och spel och visar vad agenten gör.</string>
-    <string name="setup_agent_pet_float">Över andra appar</string>
-    <string name="setup_agent_pet_float_hint">Låt DeeDee sväva över alla appar och öppna chatten där</string>
-    <string name="setup_agent_pet_allow">Tillåt</string>
-    <string name="agent_pet_open">Chatta med DeeDee</string>
     <string name="library_display">Visning</string>
     <string name="library_display_larger">Större kort</string>
     <string name="library_display_smaller">Mindre kort</string>

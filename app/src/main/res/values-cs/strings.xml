@@ -2629,12 +2629,6 @@
     <string name="stores_sort">Řazení</string>
     <string name="setup_rail_labels">Popisky postranního panelu</string>
     <string name="setup_rail_labels_hint">Zobrazovat názvy pod ikonami postranního panelu. Vypněte pro užší panel.</string>
-    <string name="setup_agent_pet">Mazlíček agenta</string>
-    <string name="setup_agent_pet_hint">DeeDee se zobrazuje nad spouštěčem a hrami a ukazuje, co agent dělá.</string>
-    <string name="setup_agent_pet_float">Nad ostatními aplikacemi</string>
-    <string name="setup_agent_pet_float_hint">Umožněte DeeDee zobrazovat se nad všemi aplikacemi a otevírat v nich chat.</string>
-    <string name="setup_agent_pet_allow">Povolit</string>
-    <string name="agent_pet_open">Chat s DeeDee</string>
     <string name="library_display">Zobrazení</string>
     <string name="library_display_larger">Větší karty</string>
     <string name="library_display_smaller">Menší karty</string>

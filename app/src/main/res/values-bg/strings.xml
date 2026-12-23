@@ -2577,12 +2577,6 @@
     <string name="stores_sort">Сортиране</string>
     <string name="setup_rail_labels">Етикети в страничната лента</string>
     <string name="setup_rail_labels_hint">Показване на имена под иконите в страничната лента. Изключете за по-тясна странична лента.</string>
-    <string name="setup_agent_pet">Любимец на агента</string>
-    <string name="setup_agent_pet_hint">DeeDee стои над лаунчера и игрите и показва какво прави агентът.</string>
-    <string name="setup_agent_pet_float">Над други приложения</string>
-    <string name="setup_agent_pet_float_hint">Позволи на DeeDee да се показва над всяко приложение и да отваря чата си там</string>
-    <string name="setup_agent_pet_allow">Разреши</string>
-    <string name="agent_pet_open">Чат с DeeDee</string>
     <string name="library_display">Изглед</string>
     <string name="library_display_larger">По-големи карти</string>
     <string name="library_display_smaller">По-малки карти</string>

@@ -2577,12 +2577,6 @@
     <string name="stores_sort">Sorter</string>
     <string name="setup_rail_labels">Etiketter i sidepanelet</string>
     <string name="setup_rail_labels_hint">Vis navn under ikonene i sidepanelet. Slå av for et smalere sidepanel.</string>
-    <string name="setup_agent_pet">Agentkjæledyr</string>
-    <string name="setup_agent_pet_hint">DeeDee flyter over startskjermen og spill og viser hva agenten gjør.</string>
-    <string name="setup_agent_pet_float">Over andre apper</string>
-    <string name="setup_agent_pet_float_hint">La DeeDee flyte over alle apper og åpne chatten sin der</string>
-    <string name="setup_agent_pet_allow">Tillat</string>
-    <string name="agent_pet_open">Chat med DeeDee</string>
     <string name="library_display">Visning</string>
     <string name="library_display_larger">Større kort</string>
     <string name="library_display_smaller">Mindre kort</string>

@@ -2577,12 +2577,6 @@
     <string name="stores_sort">Järjestä</string>
     <string name="setup_rail_labels">Sivupalkin nimikkeet</string>
     <string name="setup_rail_labels_hint">Näytä nimet sivupalkin kuvakkeiden alla. Poista käytöstä kapeampaa sivupalkkia varten.</string>
-    <string name="setup_agent_pet">Agenttilemmikki</string>
-    <string name="setup_agent_pet_hint">DeeDee leijuu käynnistimen ja pelien päällä ja näyttää, mitä agentti tekee.</string>
-    <string name="setup_agent_pet_float">Muiden sovellusten päällä</string>
-    <string name="setup_agent_pet_float_hint">Anna DeeDee:n leijua kaikkien sovellusten päällä ja avata keskustelunsa siellä</string>
-    <string name="setup_agent_pet_allow">Salli</string>
-    <string name="agent_pet_open">Keskustele DeeDee:n kanssa</string>
     <string name="library_display">Näkymä</string>
     <string name="library_display_larger">Suuremmat kortit</string>
     <string name="library_display_smaller">Pienemmät kortit</string>

@@ -2602,12 +2602,6 @@
     <string name="stores_sort">Trier</string>
     <string name="setup_rail_labels">Libellés de la barre latérale</string>
     <string name="setup_rail_labels_hint">Afficher les noms sous les icônes de la barre latérale. Désactivez pour une barre latérale plus fine.</string>
-    <string name="setup_agent_pet">Compagnon de l’agent</string>
-    <string name="setup_agent_pet_hint">DeeDee flotte au-dessus du lanceur et des jeux et montre ce que fait l’agent.</string>
-    <string name="setup_agent_pet_float">Au-dessus des autres applications</string>
-    <string name="setup_agent_pet_float_hint">Autorise DeeDee à flotter au-dessus de toutes les applications et à y ouvrir sa discussion</string>
-    <string name="setup_agent_pet_allow">Autoriser</string>
-    <string name="agent_pet_open">Discuter avec DeeDee</string>
     <string name="library_display">Affichage</string>
     <string name="library_display_larger">Cartes plus grandes</string>
     <string name="library_display_smaller">Cartes plus petites</string>

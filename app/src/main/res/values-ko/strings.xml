@@ -2552,12 +2552,6 @@
     <string name="stores_sort">정렬</string>
     <string name="setup_rail_labels">사이드바 레이블</string>
     <string name="setup_rail_labels_hint">사이드바 아이콘 아래에 이름을 표시합니다. 끄면 사이드바가 더 슬림해집니다.</string>
-    <string name="setup_agent_pet">에이전트 펫</string>
-    <string name="setup_agent_pet_hint">DeeDee가 런처와 게임 위에 표시되며 에이전트가 무엇을 하고 있는지 보여 줍니다.</string>
-    <string name="setup_agent_pet_float">다른 앱 위에 표시</string>
-    <string name="setup_agent_pet_float_hint">DeeDee가 모든 앱 위에 표시되도록 허용하고 해당 앱에서 채팅을 열 수 있게 합니다.</string>
-    <string name="setup_agent_pet_allow">허용</string>
-    <string name="agent_pet_open">DeeDee와 채팅하기</string>
     <string name="library_display">표시</string>
     <string name="library_display_larger">카드 크게</string>
     <string name="library_display_smaller">카드 작게</string>

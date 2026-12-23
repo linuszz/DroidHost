@@ -2663,12 +2663,6 @@
     <string name="stores_sort">排序</string>
     <string name="setup_rail_labels">侧边栏标签</string>
     <string name="setup_rail_labels_hint">在侧边栏图标下方显示名称。关闭后侧边栏更窄。</string>
-    <string name="setup_agent_pet">智能体宠物</string>
-    <string name="setup_agent_pet_hint">DeeDee 会悬浮在启动器和游戏上层，并显示智能体正在做什么。</string>
-    <string name="setup_agent_pet_float">显示在其他应用上层</string>
-    <string name="setup_agent_pet_float_hint">让 DeeDee 悬浮在所有应用上层，并在那里打开聊天</string>
-    <string name="setup_agent_pet_allow">允许</string>
-    <string name="agent_pet_open">与 DeeDee 聊天</string>
     <string name="library_display">显示</string>
     <string name="library_display_larger">较大卡片</string>
     <string name="library_display_smaller">较小卡片</string>

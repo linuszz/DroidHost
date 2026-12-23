@@ -152,7 +152,7 @@ import com.droidhost.launcher.ui.sessionDrawerPages
 import com.droidhost.launcher.ui.step
 import kotlin.math.abs
 
-class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidhost.launcher.ui.AgentPetHost {
+class SessionActivity : ComponentActivity(), SurfaceHolder.Callback {
     override fun attachBaseContext(newBase: android.content.Context) {
         super.attachBaseContext(newBase)
         com.droidhost.launcher.core.AppLanguage.applyTo(this, newBase)
@@ -161,7 +161,6 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidho
     private lateinit var pip: com.droidhost.launcher.session.SessionPipController
     private var pipUi by mutableStateOf(false)
 
-    override val petBlocked: Boolean get() = drawerOpenState || pipUi || pcKeyboardOpen
     private var pipAutoEnter by mutableStateOf(false)
     private var unfoldedControls by mutableStateOf(false)
     private var unfoldedControlsWithController by mutableStateOf(false)
@@ -3404,7 +3403,6 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidho
 
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (com.droidhost.launcher.ui.AgentPet.handleBack(this, event)) return true
         // A keyboard or gamepad produces no touch events, so it would never wake the
         // refresh rate up to the peak rate.
         if (event.action == KeyEvent.ACTION_DOWN) noteRefreshTouch(true)

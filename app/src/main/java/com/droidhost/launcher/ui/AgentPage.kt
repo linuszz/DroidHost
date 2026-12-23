@@ -57,7 +57,6 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.MoreHoriz
-import androidx.compose.material.icons.outlined.Pets
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.CircularProgressIndicator
@@ -137,7 +136,7 @@ private val CLI_COMMANDS = listOf("/compact", "/cost", "/review", "/init")
 internal fun AgentPage(
     modifier: Modifier, inputModifier: Modifier = Modifier, visible: Boolean = true, startTyping: Boolean = true, hidesPet: Boolean = true,
     menuSlot: AgentMenuSlot? = null,
-) = AgentPageContent(modifier, inputModifier, visible, hidesPet, menuSlot)
+) = AgentPageContent(modifier, inputModifier, visible, menuSlot)
 
 // Lab overlays run against the installed APK, so these entry points keep their JVM signatures.
 @Suppress("UNUSED_PARAMETER")
@@ -145,7 +144,7 @@ internal fun AgentPage(
 internal fun AgentPageWithControls(
     modifier: Modifier, inputModifier: Modifier = Modifier, visible: Boolean = true, startTyping: Boolean = true,
     showControlsWithoutKeyboard: Boolean,
-) = AgentPageContent(modifier, inputModifier, visible, hidesPet = true, drawer = true)
+) = AgentPageContent(modifier, inputModifier, visible, drawer = true)
 
 /** Whether the session drawer's chat keeps the model, usage and menu in the editor's row, giving the conversation that row's height. */
 internal object AgentDrawerLayout {
@@ -168,7 +167,7 @@ internal object AgentDrawerLayout {
 
 @Composable
 private fun AgentPageContent(
-    modifier: Modifier, inputModifier: Modifier, visible: Boolean, hidesPet: Boolean, menuSlot: AgentMenuSlot? = null, drawer: Boolean = false,
+    modifier: Modifier, inputModifier: Modifier, visible: Boolean, menuSlot: AgentMenuSlot? = null, drawer: Boolean = false,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -194,10 +193,10 @@ private fun AgentPageContent(
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    DisposableEffect(visible, hidesPet, started) {
-        val counts = visible && hidesPet && started
-        if (counts) AgentPet.agentOnScreen++
-        onDispose { if (counts) AgentPet.agentOnScreen-- }
+    DisposableEffect(visible, started) {
+        val counts = visible && started
+        if (counts) AgentHost.agentOnScreen++
+        onDispose { if (counts) AgentHost.agentOnScreen-- }
     }
     remember { AgentSetup.check(context) }
     var setup by rememberSaveable { mutableStateOf(false) }
@@ -391,9 +390,6 @@ private fun AgentMenu(open: Boolean, onOpen: (Boolean) -> Unit, onPanel: (AgentP
                 HeaderAction(Icons.Outlined.Add, stringResource(R.string.agent_new), enabled = !working && AgentHost.entries.isNotEmpty(), size = 36.dp, tag = "agent-new") {
                     onOpen(false)
                     AgentHost.forget(context)
-                }
-                HeaderAction(Icons.Outlined.Pets, stringResource(R.string.setup_agent_pet), selected = AgentPet.enabled, size = 36.dp, tag = "agent-pet-toggle") {
-                    AgentPet.set(context, !AgentPet.enabled)
                 }
                 HeaderAction(Icons.Outlined.Settings, stringResource(R.string.agent_setup_title), enabled = !working, size = 36.dp, tag = "agent-settings") {
                     onOpen(false)

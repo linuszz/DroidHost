@@ -8,6 +8,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +51,9 @@ object AgentHost {
 
     /** A message typed while the agent was working, sent when the turn ends. */
     data class Queued(val text: String, val files: List<String>)
+
+    /** Agent pages on screen, so a finished turn is not announced over the chat the user is reading. */
+    var agentOnScreen by mutableIntStateOf(0)
 
     enum class State { MISSING, IDLE, WORKING }
 
