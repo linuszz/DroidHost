@@ -114,7 +114,6 @@ adb logcat -d -v time -s TouchDiag
 | `focusLostAfterResume` | `FrontEndActivity` | resumed and visible, but without the input focus |
 | `touch action=0\|1 x=… y=… focus=… shown=… attached=…` | `FrontEndActivity.dispatchTouchEvent` | the touch reached the window |
 | `railSelect key=…`, `showRailPage key=…` | `FrontEndScreen` | the compose layer acted on it |
-| `petAttach`, `petLayer shown=…` | `AgentPet` | the full screen pet overlay is attached and visible |
 | `voteSurfaceCreated\|Changed\|Destroyed`, `voteSurfaceTouch` | `PeakSurfaceVote` | the refresh rate vote surface was rebuilt |
 
 The refresh rate vote surface is logged because that path only runs on nubia, which is where the
@@ -125,7 +124,7 @@ problem is reported, and because it is a `SurfaceView` with `setZOrderOnTop(true
 | observation | conclusion |
 |---|---|
 | no `touch action=0`, `mCurrentFocus` is `NotificationShade` | the shade holds the input focus and eats every touch. This is the symptom |
-| `touch action=0` but no `railSelect` | the touch reached the window and the compose layer ignored it. Look at `focusProbe`, `petLayer` and the vote surface marks |
+| `touch action=0` but no `railSelect` | the touch reached the window and the compose layer ignored it. Look at `focusProbe` and the vote surface marks |
 | `touch action=0` and `railSelect` | the front end works, the loss is elsewhere (a different window, a different app) |
 | `focusLostAfterResume` without any `touch` | the front end came back without the input focus |
 
